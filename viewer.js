@@ -2,24 +2,91 @@
 const $=id=>document.getElementById(id), canvas=$('c');
 const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
 if(!gl){$('err').style.display='block';return;}
-const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge,persp;varying vec3 vc;
-void main(){vec3 q=R*(c*(1.0+ex)-g*ex*0.5+p);vec3 nn=R*n;
- if(nn.z<0.0)nn=-nn;
- float light=0.42+0.5*max(dot(nn,normalize(vec3(-0.4,0.6,0.7))),0.0)+0.12*max(nn.z,0.0);
- vc=col*mix(light,1.0,edge);
+const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,persp;uniform mediump float edge;
+varying vec3 vc,vn,vo,vm,vq;
+void main(){vec3 q=R*(c*(1.0+ex)-g*ex*0.5+p);vec3 nn=R*n;vo=n;
+ if(nn.z<0.0){nn=-nn;vo=-vo;}
+ vc=col;vn=nn;vm=p+c;vq=q*scale;
  float w=1.0-q.z*scale*persp; vec2 xy=q.xy*scale;
  if(aspect>1.0)xy.x/=aspect;else xy.y*=aspect;
  gl_Position=vec4(xy,(-q.z*scale*0.45-edge*0.0015)*w,w);}`;
-const FS=`precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(vc,1.0);}`;
+// The shaders offered for each shape. The number is the branch below; see-through ones are drawn last.
+const SHADERS={
+  'Lighting':[['solid','Solid',0],['flat','Flat colour',1],['matte','Matte',2],['glossy','Glossy',3],['metal','Metal',4],['chrome','Chrome',5],['clay','Clay',6]],
+  'Drawing':[['toon','Toon',7],['gooch','Warm and cool',8],['hatch','Hatching',9],['halftone','Halftone',10],['blueprint','Blueprint',11]],
+  'See-through':[['glass','Glass',12],['xray','X-ray',13],['hologram','Hologram',14],['screen','Screen door',15]],
+  'Patterns':[['checker','Checker',16],['stripes','Stripes',17],['contour','Contour lines',18],['marble','Marble',19],['wood','Wood',20]],
+  'Colour by':[['normals','Face direction',21],['depth','Distance',22],['height','Height',23],['iridescent','Iridescent',24]],
+};
+const STYLE={};for(const list of Object.values(SHADERS))for(const [v,,i] of list)STYLE[v]=i;
+const SEE_THROUGH=new Set([STYLE.glass,STYLE.xray,STYLE.hologram]);
+const FS=`precision mediump float;uniform float edge;uniform float style;varying vec3 vc,vn,vo,vm,vq;
+float hash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ float a=mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y);
+ float b=mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y);
+ return mix(a,b,f.z);}
+void main(){
+ if(edge>0.5){gl_FragColor=vec4(vc,1.0);return;}
+ vec3 N=normalize(vn),L=normalize(vec3(-0.4,0.6,0.7)),V=normalize(vec3(-vq.xy*0.6,1.0));
+ float dif=max(dot(N,L),0.0),light=0.42+0.5*dif+0.12*max(N.z,0.0);
+ float spec=max(dot(N,normalize(L+V)),0.0),rim=1.0-abs(dot(N,V));
+ vec3 base=vc,c=base*light; float a=1.0; vec2 px=gl_FragCoord.xy;
+ int s=int(style+0.5);
+ if(s==1)c=base;
+ else if(s==2)c=base*(0.6+0.4*(dot(N,L)*0.5+0.5));
+ else if(s==3)c=base*light*0.9+vec3(0.75)*pow(spec,24.0);
+ else if(s==4)c=base*(0.2+0.55*dif)+mix(base,vec3(1.0),0.5)*pow(spec,8.0)*0.8;
+ else if(s==5){vec3 r=reflect(-V,N);
+  vec3 sky=mix(vec3(0.95,0.97,1.0),vec3(0.3,0.5,0.85),clamp(r.y*1.3,0.0,1.0));
+  vec3 ground=mix(vec3(0.12,0.1,0.09),vec3(0.6,0.52,0.42),clamp(-r.y*1.6,0.0,1.0));
+  c=mix(ground,sky,smoothstep(-0.05,0.1,r.y))*mix(vec3(1.0),base,0.3)+pow(spec,60.0);}
+ else if(s==6)c=mix(vec3(0.78,0.45,0.32),base,0.12)*(0.5+0.55*dif)*(0.92+0.16*noise(vm*40.0));
+ else if(s==7)c=base*(dif>0.7?1.12:dif>0.3?0.82:0.52)+(spec>0.97?0.25:0.0);
+ else if(s==8){float t=dot(N,L)*0.5+0.5;c=mix(vec3(0.1,0.15,0.5)+0.35*base,vec3(0.6,0.5,0.1)+0.55*base,t);}
+ else if(s==9){float d=1.0-light,ink=0.0;
+  if(d>0.05)ink=max(ink,step(mod(px.x+px.y,9.0),1.4));
+  if(d>0.22)ink=max(ink,step(mod(px.x-px.y,9.0),1.4));
+  if(d>0.4)ink=max(ink,step(mod(px.y,5.0),1.4));
+  c=mix(mix(vec3(0.97,0.95,0.9),base,0.3),vec3(0.12,0.11,0.14),ink);}
+ else if(s==10){vec2 g=mod(mat2(0.707,-0.707,0.707,0.707)*px,9.0)-4.5;
+  c=mix(vec3(0.98,0.96,0.92),base*0.75,step(length(g),1.3+5.0*(1.0-light)));}
+ else if(s==11){vec3 f=abs(fract(vm*4.0+0.37)-0.5);vec3 flatn=abs(normalize(vo));
+  float line=0.0;
+  if(flatn.x<0.9)line=max(line,step(0.45,f.x));
+  if(flatn.y<0.9)line=max(line,step(0.45,f.y));
+  if(flatn.z<0.9)line=max(line,step(0.45,f.z));
+  c=mix(vec3(0.07,0.24,0.52)*(0.7+0.45*light),vec3(0.8,0.9,1.0),line*0.8);}
+ else if(s==12){a=0.28+0.3*pow(rim,2.0);c=base*light+pow(spec,30.0);}
+ else if(s==13){a=0.1+0.6*pow(rim,1.5);c=mix(base,vec3(0.2,0.5,0.9),0.5);}
+ else if(s==14){float scan=step(0.45,fract(px.y/6.0));a=(0.18+0.35*rim)*(0.5+scan);
+  c=mix(vec3(0.0,0.75,0.9),base,0.25);}
+ else if(s==15){if(mod(floor(px.x/2.0)+floor(px.y/2.0),2.0)<0.5)discard;}
+ else if(s==16){vec3 i=floor(vm*4.0+0.137);c*=mod(i.x+i.y+i.z,2.0)<0.5?1.15:0.55;}
+ else if(s==17)c=mix(c,vec3(0.97),step(0.5,fract(dot(vm,vec3(2.1,2.9,3.7))+0.13))*0.75);
+ else if(s==18){float t=fract(vm.z*8.0+0.21);c=mix(c,vec3(0.08),step(t,0.1));}
+ else if(s==19){float t=noise(vm*3.0)+0.5*noise(vm*7.0)+0.25*noise(vm*15.0);
+  float vein=pow(1.0-abs(sin(dot(vm,vec3(3.0,2.0,4.0))+t*5.0)),5.0);
+  c=mix(mix(vec3(0.93),base,0.2),base*0.4,vein)*(0.55+0.5*light);}
+ else if(s==20){float r=length(vm.xy-vec2(0.31,-0.47))+0.18*noise(vm*2.5)+0.03*noise(vm*14.0);
+  float ring=pow(fract(r*9.0),3.0);
+  c=mix(vec3(0.76,0.55,0.32),vec3(0.42,0.24,0.11),ring)*mix(vec3(1.0),base,0.15)*(0.5+0.6*light);}
+ else if(s==21)c=(normalize(vo)*0.5+0.5)*(0.65+0.4*light);
+ else if(s==22)c=base*0.15+vec3(clamp(0.45+vq.z*0.6,0.05,0.9));
+ else if(s==23){float t=clamp(0.5+vm.z*0.3,0.0,1.0);
+  c=(t<0.5?mix(vec3(0.16,0.2,0.65),vec3(0.1,0.7,0.55),t*2.0):mix(vec3(0.1,0.7,0.55),vec3(0.98,0.85,0.2),t*2.0-1.0))*(0.6+0.45*light);}
+ else if(s==24){vec3 t=0.5+0.5*cos(6.2832*(vec3(0.0,0.33,0.67)+dot(N,V)*1.6+dot(vm,vec3(0.25,0.15,0.2))));
+  c=mix(base,t,0.8)*(0.6+0.45*light)+pow(spec,20.0)*0.5;}
+ gl_FragColor=vec4(c*a,a);}`;
 const prog=gl.createProgram();
 for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);gl.attachShader(prog,s);}
-gl.linkProgram(prog);gl.useProgram(prog);
+gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw gl.getProgramInfoLog(prog);gl.useProgram(prog);
 const loc={};for(const a of ['p','c','g','n','col']){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a]);}
-for(const u of ['R','ex','scale','aspect','edge','persp'])loc[u]=gl.getUniformLocation(prog,u);
+for(const u of ['R','ex','scale','aspect','edge','persp','style'])loc[u]=gl.getUniformLocation(prog,u);
 const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer(), axisBuf=gl.createBuffer();
 // X red, Y green, Z blue: one line each from the middle of the block.
 const AXES=[[[1,0,0],[0.9,0.16,0.16]],[[0,1,0],[0.13,0.66,0.2]],[[0,0,1],[0.14,0.39,0.95]]];
-let nTri=0,nLine=0;
+let nTri=0,nLine=0,runs=[]; // runs: which stretch of triangles uses which shader
 
 const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c'],['#2a9d5c','#4db87c','#1f8049','#73c99a']];
 const ZERO=[0,0,0], SHELL=[0.91,0.2,0.55];
@@ -117,20 +184,23 @@ function rebuild(){
     const i=Math.round((1-val('slice'))*(heights.length-1));
     cut=heights[i]+1e-3;floor=`floor ${i+1} of ${heights.length}`;
   }
-  const tri=[],line=[];shown=[];
+  const tri=[],line=[],styled={};shown=[];
   const dark=[0.08,0.09,0.11];
   all.slice(0,n).forEach((c,i)=>{
     const k=c.q,mode=modes[k.type];
     if(mode==='hide'||removed.has(c)||dot(c.p,sliceDir)>cut)return;
     const col=rgb(PALETTE[k.type][k.shade%4]);
-    if(mode==='solid'){
+    const filled=mode!=='edges';
+    if(filled){
       shown.push(c);
       k.faces.forEach((f,fi)=>{const nn=k.planes[fi];
         const paint=lit&&lit.type===k.type&&info[c.k].keys[fi]===lit.key?LIT:col;
-        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,...(c.g||ZERO),nn[0],nn[1],nn[2],...paint);});
+        // A lit face is always drawn plain, so it stands out under any shader.
+        const out=styled[paint===LIT?0:STYLE[mode]]||=[];
+        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])out.push(...k.v[v],...c.p,...(c.g||ZERO),nn[0],nn[1],nn[2],...paint);});
     }
     if(base.surface)addSheet(c,k,tri,line);
-    const lc=mode==='solid'?dark:col;
+    const lc=filled?dark:col;
     for(const f of k.faces)for(let j=0;j<f.length;j++){
       const a=f[j],b=f[(j+1)%f.length];
       if(a<b)for(const v of [a,b])line.push(...k.v[v],...c.p,...(c.g||ZERO),0,0,1,...lc);
@@ -146,6 +216,11 @@ function rebuild(){
       }
     }
   }
+  // The sheets of the minimal surface are already in tri, drawn as Solid.
+  runs=[];let first=0;
+  const add=(style,count)=>{if(count)runs.push({style,first,count});first+=count;};
+  add(0,tri.length/15);
+  for(const style in styled){const d=styled[style];add(+style,d.length/15);for(const x of d)tri.push(x);}
   for(const [buf,data] of [[triBuf,tri],[lineBuf,line]]){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);}
   nTri=tri.length/15;nLine=line.length/15;
   labels();draw();
@@ -180,10 +255,18 @@ function pane(x,y,w,h,M,scale,persp){
   gl.viewport(x,y,w,h);
   gl.uniformMatrix3fv(loc.R,false,[M[0],M[3],M[6],M[1],M[4],M[7],M[2],M[5],M[8]]);
   gl.uniform1f(loc.scale,scale);gl.uniform1f(loc.aspect,w/h);gl.uniform1f(loc.persp,persp);
-  if(nTri){bind(triBuf);gl.uniform1f(loc.edge,0);gl.drawArrays(gl.TRIANGLES,0,nTri);}
+  const fill=through=>{
+    if(!nTri)return;bind(triBuf);gl.uniform1f(loc.edge,0);
+    for(const r of runs)if(SEE_THROUGH.has(r.style)===through){gl.uniform1f(loc.style,r.style);gl.drawArrays(gl.TRIANGLES,r.first,r.count);}
+  };
+  fill(false);
   if(nLine){bind(lineBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,nLine);}
   // The axes start at the middle of the figure and are hidden by whatever is in front of them.
   bind(axisBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,6);
+  // See-through faces go on top of everything solid, without hiding one another.
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false);
+  fill(true);
+  gl.depthMask(true);gl.disable(gl.BLEND);
 }
 
 // The solid cell under a screen point: cast a ray and clip it by each cell's face planes.
@@ -266,7 +349,7 @@ function choose(id){
   $('types').replaceChildren(...T.types.map((name,i)=>{
     const wrap=document.createElement('div');wrap.className='shape';wrap.id='stats'+i;
     const el=document.createElement('div');el.className='type';
-    el.innerHTML=`<i style="background:${PALETTE[i][0]}"></i><div>${name}</div><select aria-label="${name} display"><option value="solid">Solid</option><option value="edges">Edges</option><option value="hide">Hidden</option></select>`;
+    el.innerHTML=`<i style="background:${PALETTE[i][0]}"></i><div>${name}</div><select aria-label="${name} display">${Object.entries(SHADERS).map(([group,list])=>`<optgroup label="${group}">${list.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Outline only"><option value="edges">Edges</option><option value="hide">Hidden</option></optgroup></select>`;
     el.querySelector('select').onchange=e=>{modes[i]=e.target.value;rebuild();};
     wrap.appendChild(el);
     wrap.insertAdjacentHTML('beforeend','<div class="counts"></div><details open><summary>Faces and angles</summary><div class="faces"></div><p class="dihedral hint"></p></details>');
