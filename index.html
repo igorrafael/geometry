@@ -27,7 +27,8 @@ h2{font-size:14px;margin:14px 0 0}
 #note{color:var(--mut);margin:4px 0 14px}
 label.s{display:block;margin:10px 0}
 label[hidden]{display:none!important}
-#mode{width:100%}
+#mode,#sheet{width:100%}
+[hidden]{display:none!important}
 label.s span{display:flex;justify-content:space-between}
 label.s output{color:var(--mut);font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--acc)}
@@ -62,9 +63,14 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
   <p class="hint">Each picture is a flat cross-section of that pattern.</p>
   <h2 id="name"></h2>
   <p id="note"></p>
-    <label class="s"><span>Proportions <output></output></span><input id="stretch" type="range" min="-1" max="1" step="0.01" value="0"></label>
+    <div id="surfacebox" hidden>
+    <label class="s">Sheet <select id="sheet"><option value="A">A: a piece of Schwarz P</option><option value="B">B: a piece of Schwarz D</option><option value="C">C: the mirror image of B</option></select></label>
+    <label class="s"><input id="flat" type="checkbox"> Outline the flat sheet on the same corners</label>
+    <div id="sheetinfo"></div>
+  </div>
+  <label class="s" id="stretchbox"><span>Proportions <output></output></span><input id="stretch" type="range" min="-1" max="1" step="0.01" value="0"></label>
   <label class="s" id="modebox" hidden>Stretch direction <select id="mode"></select></label>
-  <p class="hint">Squashes or stretches the whole pattern. It still fills space with no gaps.</p>
+  <p class="hint" id="stretchnote">Squashes or stretches the whole pattern. It still fills space with no gaps.</p>
   <label class="s" id="outlinebox" hidden><input id="outline" type="checkbox" checked> Show the dodecahedron outline</label>
   <label class="s"><span>Pull apart <output></output></span><input id="explode" type="range" min="0" max="1.5" step="0.01" value="0.12"></label>
   <label class="s"><span>Block size <output></output></span><input id="size" type="range" min="0.6" max="5" step="0.1" value="2.2"></label>
@@ -81,6 +87,7 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
   <p class="hint">Drag to turn. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it, or from the top where a pattern has flat levels.</p>
 </aside>
 <script src="geom.js"></script>
+<script src="surf.js"></script>
 <script src="viewer.js"></script>
 </body>
 </html>

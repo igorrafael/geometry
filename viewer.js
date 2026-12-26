@@ -4,6 +4,7 @@ const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
 if(!gl){$('err').style.display='block';return;}
 const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge;varying vec3 vc;
 void main(){vec3 q=R*(c*(1.0+ex)-g*ex*0.5+p);vec3 nn=R*n;
+ if(nn.z<0.0)nn=-nn;
  float light=0.42+0.5*max(dot(nn,normalize(vec3(-0.4,0.6,0.7))),0.0)+0.12*max(nn.z,0.0);
  vc=col*mix(light,1.0,edge);
  float w=1.0-q.z*scale*0.18; vec2 xy=q.xy*scale;
@@ -20,6 +21,55 @@ let nTri=0,nLine=0;
 
 const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c']];
 const ZERO=[0,0,0], SHELL=[0.91,0.2,0.55];
+// The three sheets of the paper: computed once, on first use.
+const SHEETS={
+  A:{colour:['#10957c','#3cc4a8'],name:'A: a piece of Schwarz P',area:0.781700961,flat:1,curv:'−2π/3'},
+  B:{colour:['#b8327a','#e566a8'],name:'B: a piece of Schwarz D',area:0.639630786,flat:Math.SQRT1_2,curv:'−π/3'},
+  C:{colour:['#7a4fc0','#a883e6'],name:'C: the mirror image of B',area:0.639630786,flat:Math.SQRT1_2,curv:'−π/3'},
+};
+const disks={};
+function disk(k){
+  if(!disks[k]){const d=Surf.disk(k,16);disks[k]={...d,bary:d.pts.map(Surf.bary),mesh:Surf.area(d)};}
+  return disks[k];
+}
+// Adds one sheet, carried into cell c, to the triangle and line lists.
+function addSheet(c,k,tri,line){
+  const d=disk($('sheet').value),mid=base.cells[0].at;
+  const labels=k.v.map(v=>Geom.label([0,1,2].map(i=>Math.round((v[i]+c.p[i]+mid[i])/base.scale))));
+  const pts=Geom.carry(d.bary,labels,k.v);
+  // Neighbours alternate shade, so each copy of the sheet can be told apart.
+  const parity=labelsParity(labels,k.v);
+  const col=rgb(SHEETS[$('sheet').value].colour[parity]);
+  for(const [a,b,e] of d.tris){
+    const P=pts[a],Q=pts[b],R2=pts[e];
+    const u=[0,1,2].map(i=>Q[i]-P[i]),w=[0,1,2].map(i=>R2[i]-P[i]);
+    let n=[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];
+    const l=Math.hypot(...n)||1;n=n.map(x=>x/l);
+    for(const p of [P,Q,R2])tri.push(...p,...c.p,...ZERO,...n,...col);
+  }
+  const m=16,rim=[...Array(m+1).keys()].map(i=>i);
+  for(let j=1;j<=m;j++)rim.push(j*(m+1)+m);
+  for(let i=m-1;i>=0;i--)rim.push(m*(m+1)+i);
+  for(let j=m-1;j>=0;j--)rim.push(j*(m+1));
+  for(let i=0;i+1<rim.length;i++)for(const x of [rim[i],rim[i+1]])line.push(...pts[x],...c.p,...ZERO,0,0,1,0.08,0.09,0.11);
+  if($('flat').checked){
+    const q=d.corners.map(x=>pts[x]);
+    for(let i=0;i<4;i++)for(const p of [q[i],q[(i+1)%4]])line.push(...p,...c.p,...ZERO,0,0,1,...SHELL);
+  }
+}
+// Whether the cell is a mirrored copy of the paper's tetrahedron.
+function labelsParity(labels,v){
+  const q=[0,1,2,3].map(k=>v[labels.indexOf(k)]),e=[1,2,3].map(i=>[0,1,2].map(j=>q[i][j]-q[0][j]));
+  const det=dot(e[0],[e[1][1]*e[2][2]-e[1][2]*e[2][1],e[1][2]*e[2][0]-e[1][0]*e[2][2],e[1][0]*e[2][1]-e[1][1]*e[2][0]]);
+  const b=Surf.V,f=[1,2,3].map(i=>[0,1,2].map(j=>b[i][j]-b[0][j]));
+  const det0=dot(f[0],[f[1][1]*f[2][2]-f[1][2]*f[2][1],f[1][2]*f[2][0]-f[1][0]*f[2][2],f[1][0]*f[2][1]-f[1][1]*f[2][0]]);
+  return det*det0>0?0:1;
+}
+function sheetInfo(){
+  if(!base.surface)return;
+  const k=$('sheet').value,s=SHEETS[k],d=disk(k);
+  $('sheetinfo').innerHTML=`<div class="counts"><div><b>${s.area.toFixed(4)}</b>Area</div><div><b>${s.flat.toFixed(4)}</b>Flat sheet</div><div><b>${((1-s.area/s.flat)*100).toFixed(1)}%</b>Saved</div></div><p class="hint">Total curvature ${s.curv}. Its 4 corners are midpoints of edges. Areas are the paper's, for long edges of length 2; the mesh drawn here measures ${d.mesh.toFixed(4)}.</p>`;
+}
 const LIT=[0.91,0.2,0.55];
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
@@ -69,6 +119,7 @@ function rebuild(){
         const paint=lit&&lit.type===k.type&&info[c.k].keys[fi]===lit.key?LIT:col;
         for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,...(c.g||ZERO),nn[0],nn[1],nn[2],...paint);});
     }
+    if(base.surface)addSheet(c,k,tri,line);
     const lc=mode==='solid'?dark:col;
     for(const f of k.faces)for(let j=0;j<f.length;j++){
       const a=f[j],b=f[(j+1)%f.length];
@@ -191,13 +242,17 @@ function choose(id,mode=0){
   }));
   unit=Geom.shortestEdge(base);lit=null;
   $('outlinebox').hidden=!T.shell;
+  // The sheets are only minimal at normal proportions.
+  $('surfacebox').hidden=!T.surface;$('stretchbox').hidden=$('stretchnote').hidden=!!T.surface;
+  if(T.surface){modes=['edges'];$('types').querySelector('select').value='edges';}
   // a new pattern starts unsliced
   $('slice').value=0;lastSlice=0;sliceDir=[0,0,1];
   if(T.shell){$('size').value=0.6;$('explode').value=0.3;}
+  else if(T.surface){$('size').value=0.6;$('explode').value=0;}
   else if(T.levels){$('size').value=2.2;$('explode').value=0.06;}
   else if(wasSplit){$('size').value=2.2;$('explode').value=0.12;}
-  wasSplit=!!(T.shell||T.levels);$('count').value=100;
-  fill();save();
+  wasSplit=!!(T.shell||T.levels||T.surface);$('count').value=100;
+  fill();sheetInfo();save();
 }
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play build';}}
 function save(){try{localStorage.setItem('tiling',T.id);}catch(e){}}
@@ -206,7 +261,21 @@ function save(){try{localStorage.setItem('tiling',T.id);}catch(e){}}
 function picture(id){
   const t=Geom.build(id),H=1.8;
   const polys=Geom.section(t,t.cut.n,t.cut.off,H).map(q=>`<polygon points="${q.pts.map(p=>p[0].toFixed(3)+','+p[1].toFixed(3)).join(' ')}" fill="${PALETTE[q.type][q.shade%4]}"/>`).join('');
-  return `<svg viewBox="${-H} ${-H} ${2*H} ${2*H}" aria-hidden="true" stroke="#14161c" stroke-width="0.05" stroke-linejoin="round">${polys}</svg>`;
+  let curve='';
+  if(t.surface){
+    const d=disk('A'),mid=t.cells[0].at;
+    for(const c of Geom.patch(t,4.5)){
+      const labels=c.q.v.map(v=>Geom.label([0,1,2].map(i=>Math.round((v[i]+c.p[i]+mid[i])/t.scale))));
+      const pts=Geom.carry(d.bary,labels,c.q.v).map(p=>[p[0]+c.p[0],p[1]+c.p[1],p[2]+c.p[2]-t.cut.off]);
+      for(const tr of d.tris){
+        const hit=[];
+        for(let i=0;i<3;i++){const a=pts[tr[i]],b=pts[tr[(i+1)%3]];if((a[2]<0)!==(b[2]<0)){const f=a[2]/(a[2]-b[2]);hit.push((a[0]+f*(b[0]-a[0])).toFixed(2)+' '+(a[1]+f*(b[1]-a[1])).toFixed(2));}}
+        if(hit.length===2)curve+=`M${hit[0]}L${hit[1]}`;
+      }
+    }
+    curve=`<path d="${curve}" fill="none" stroke="#10957c" stroke-width="0.17" stroke-linecap="round"/>`;
+  }
+  return `<svg viewBox="${-H} ${-H} ${2*H} ${2*H}" aria-hidden="true" stroke="#14161c" stroke-width="0.05" stroke-linejoin="round">${t.surface?polys.replace(/fill="[^"]*"/g,'fill="#dbe7f7"'):polys}${curve}</svg>`;
 }
 for(const t of Geom.TILINGS){
   const el=document.createElement('button');el.type='button';el.dataset.id=t.id;
@@ -216,6 +285,8 @@ for(const t of Geom.TILINGS){
 }
 $('stretch').oninput=reshape;
 $('outline').onchange=rebuild;
+$('flat').onchange=rebuild;
+$('sheet').onchange=()=>{sheetInfo();rebuild();};
 $('explode').oninput=()=>{labels();draw();};
 $('size').oninput=()=>{removed.clear();fill();};
 $('count').oninput=()=>{stop();rebuild();};

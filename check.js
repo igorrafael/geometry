@@ -54,4 +54,27 @@ for(const t of G.TILINGS)for(const mode of (t.modes||[0]).map((_,i)=>i))for(cons
     console.log(`     ${T.types[i]}: F${d.F} V${d.V} E${d.E}; ${d.faces.map(f=>f.count+' '+f.name+' ['+f.angles.map(a=>a.toFixed(1))+']').join('; ')}; dihedral ${d.dihedrals.map(x=>x.deg+'x'+x.count)}`);}
   console.log(`${ok?'PASS':'FAIL'} ${t.id}${mode?' mode '+mode:''} at ${s.toFixed(2)}, shapes per kind ${shapeCount}: points ${N}, gaps ${gaps}, overlaps ${overlaps}; inner faces ${inner}, unmatched ${bad}; unit ${unit.toFixed(4)} vs cells ${sum.toFixed(4)}\n   ${shapes.join('; ')}`);
 }
+// The paper's sheets: right areas, boundary on the walls, and mirrored copies joining up without a seam.
+const S=require('./surf.js');
+{
+  const T=G.build('smyth'),mid=T.cells[0].at;
+  for(const [k,paper] of [['A',0.781700961],['B',0.639630786],['C',0.639630786]]){
+    const d=S.disk(k,16),bary=d.pts.map(S.bary),m=16;
+    const rim=d.pts.map((_,x)=>x).filter(x=>{const i=x%(m+1),j=x/(m+1)|0;return !i||!j||i===m||j===m;});
+    const onWalls=rim.every(x=>Math.min(...bary[x].map(Math.abs))<1e-4);
+    const seen=[];
+    for(const c of G.patch(T,4)){
+      const labels=c.q.v.map(v=>G.label([0,1,2].map(i=>Math.round((v[i]+c.p[i]+mid[i])/T.scale))));
+      if([...labels].sort().join('')!=='0123'){failed++;console.log('FAIL labels',labels);break;}
+      const pts=G.carry(bary,labels,c.q.v);
+      for(const x of rim)seen.push({p:pts[x].map((v,i)=>v+c.p[i]),c});
+    }
+    // Every rim point near the middle must be met by the sheet in another cell.
+    const inner=seen.filter(a=>Math.hypot(...a.p)<2);
+    const lonely=inner.filter(a=>!seen.some(b=>b.c!==a.c&&Math.hypot(a.p[0]-b.p[0],a.p[1]-b.p[1],a.p[2]-b.p[2])<3e-4)).length;
+    const area=S.area(S.disk(k,48)), ok=onWalls&&!lonely&&Math.abs(area-paper)<3e-4;
+    if(!ok)failed++;
+    console.log(`${ok?'PASS':'FAIL'} sheet ${k}: area ${area.toFixed(5)} vs paper ${paper.toFixed(5)}; rim on walls ${onWalls}; rim points ${inner.length}, without a neighbour ${lonely}`);
+  }
+}
 console.log(failed?failed+' FAILED':'all passed');process.exit(failed?1:0);

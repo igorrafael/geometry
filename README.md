@@ -2,8 +2,9 @@
 
 Open `index.html` in a browser (no install, no server, works offline).
 
-- `geom.js`: the 13 entries, built from coordinates and lattices.
+- `geom.js`: the 14 entries, built from coordinates and lattices.
 - `viewer.js`: WebGL viewer and the side panel of counts and face angles, with a selector drawn from real cross-sections (`cut` in `geom.js`).
+- `surf.js`: the three minimal disks of Finch's paper (arXiv:2610.22013), from the Weierstrass formula.
 - `check.js`: `node check.js` tests every tiling for gaps, overlaps, matching faces and volumes,
   at several proportions.
 

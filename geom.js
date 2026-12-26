@@ -183,6 +183,15 @@ const TILINGS=[
     const shell=[...axisPts(2)];for(const x of signs)for(const y of signs)for(const z of signs)shell.push([x,y,z]);
     return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells,shell};
   }},
+ {id:'smyth',surface:true,cut:{n:[0,0,1],off:.22},name:'Minimal surfaces in the disphenoid',types:['Disphenoid'],
+  note:'Steven Finch, "Schwarz P and Schwarz D as free-boundary minimal disks in a tetragonal disphenoid". Three soap-film sheets fit inside your disphenoid, each meeting the walls at right angles and halving its volume. Mirror the tetrahedron through its faces (Block size) and sheet A grows into the Schwarz P surface, B and C into Schwarz D.',
+  make:()=>{
+    const raw=TILINGS.find(t=>t.id==='disphenoid').make();
+    const mod=p=>p.map(x=>(((x%2)+2)%2).toFixed(3)).join();
+    const at=[-1,0,-.5], i=raw.cells.findIndex(c=>mod(c.at)===mod(at));
+    const first={...raw.cells.splice(i,1)[0],at};
+    return {basis:raw.basis,cells:[first,...raw.cells]};
+  }},
  {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
@@ -202,7 +211,7 @@ function build(id,mode=0){
     return {...k,v,at,...(k.home?{home:mul(k.home,s)}:{}),...hull(v)};
   });
   const shell=raw.shell&&raw.shell.map(v=>mul(v,s));
-  return {...t,shell:shell&&{v:shell,...hull(shell)},basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
+  return {...t,scale:s,shell:shell&&{v:shell,...hull(shell)},basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
 }
 
 // All cells whose centre lies within radius R of the middle, nearest first.
@@ -309,6 +318,19 @@ function describe(k,unit){
     dihedrals:[...dihedral].map(([d,count])=>({deg:+d,count})).sort((a,b)=>a.deg-b.deg)};
 }
 const shortestEdge=T=>Math.min(...T.cells.flatMap(k=>k.faces.flatMap(f=>f.map((a,i)=>len(k.v[a],k.v[f[(i+1)%f.length]])))));
-root.Geom={TILINGS,build,patch,hull,section,stretch,stretcher,describe,shortestEdge};
+// Which corner of the paper's tetrahedron a lattice point is. Mirroring through a face keeps this label,
+// so a sheet carried by labels into a neighbouring cell is the mirror image of the one next door.
+function label(d){
+  const mod=x=>((x%2)+2)%2;
+  if(d.every(x=>mod(x)===0))return mod((d[0]+d[1]+d[2])/2);
+  return 2+mod((d[0]+1+d[1]-1+d[2]+1)/2);
+}
+// Carry points given in barycentric coordinates into the tetrahedron with corners v.
+// labels[i] says which of the paper's corners v[i] is.
+function carry(bary,labels,v){
+  const q=[0,1,2,3].map(k=>v[labels.indexOf(k)]);
+  return bary.map(l=>[0,1,2].map(i=>l[0]*q[0][i]+l[1]*q[1][i]+l[2]*q[2][i]+l[3]*q[3][i]));
+}
+root.Geom={label,carry,TILINGS,build,patch,hull,section,stretch,stretcher,describe,shortestEdge};
 if(typeof module!=='undefined')module.exports=root.Geom;
 })(typeof window!=='undefined'?window:globalThis);
