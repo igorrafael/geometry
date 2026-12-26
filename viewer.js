@@ -2,12 +2,12 @@
 const $=id=>document.getElementById(id), canvas=$('c');
 const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
 if(!gl){$('err').style.display='block';return;}
-const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge;varying vec3 vc;
+const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge,persp;varying vec3 vc;
 void main(){vec3 q=R*(c*(1.0+ex)-g*ex*0.5+p);vec3 nn=R*n;
  if(nn.z<0.0)nn=-nn;
  float light=0.42+0.5*max(dot(nn,normalize(vec3(-0.4,0.6,0.7))),0.0)+0.12*max(nn.z,0.0);
  vc=col*mix(light,1.0,edge);
- float w=1.0-q.z*scale*0.18; vec2 xy=q.xy*scale;
+ float w=1.0-q.z*scale*persp; vec2 xy=q.xy*scale;
  if(aspect>1.0)xy.x/=aspect;else xy.y*=aspect;
  gl_Position=vec4(xy,(-q.z*scale*0.45-edge*0.0015)*w,w);}`;
 const FS=`precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(vc,1.0);}`;
@@ -15,7 +15,7 @@ const prog=gl.createProgram();
 for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);gl.attachShader(prog,s);}
 gl.linkProgram(prog);gl.useProgram(prog);
 const loc={};for(const a of ['p','c','g','n','col']){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a]);}
-for(const u of ['R','ex','scale','aspect','edge'])loc[u]=gl.getUniformLocation(prog,u);
+for(const u of ['R','ex','scale','aspect','edge','persp'])loc[u]=gl.getUniformLocation(prog,u);
 const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer();
 let nTri=0,nLine=0;
 
@@ -76,6 +76,10 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
 let floor='',wasSplit=false,unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
 let R; // view rotation, row-major
+const MAIN=0.55, PERSP=0.18; // share of the height for the top pane; strength of perspective
+const unitRow=a=>a.map(x=>x/Math.hypot(...a));
+const VIEWS={top:[1,0,0,0,1,0,0,0,1],front:[1,0,0,0,0,1,0,-1,0],right:[0,1,0,0,0,1,1,0,0],
+  diagonal:[...unitRow([1,1,0]),...unitRow([-1,1,2]),...unitRow([1,-1,1])]};
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
 function resetView(){R=mm(rot('x',0.45),mm(rot('y',-0.6),rot('x',-Math.PI/2)));zoom=1;draw();}
@@ -151,19 +155,32 @@ function render(){
   const d=Math.min(devicePixelRatio||1,2),w=canvas.clientWidth*d|0,h=canvas.clientHeight*d|0;
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
-  gl.uniformMatrix3fv(loc.R,false,[R[0],R[3],R[6],R[1],R[4],R[7],R[2],R[5],R[8]]);
-  gl.uniform1f(loc.ex,val('explode'));gl.uniform1f(loc.scale,baseScale());gl.uniform1f(loc.aspect,w/h);
+  gl.uniform1f(loc.ex,val('explode'));
+  // Top pane: the view you control. Below it, four fixed views of the same block.
+  const top=Math.round(h*MAIN), qw=w>>1, qh=(h-top)>>1;
+  pane(0,h-top,w,top,R,baseScale(),PERSP);
+  const fit=baseScale()/zoom;
+  pane(0,qh,qw,h-top-qh,VIEWS.top,fit,0);
+  pane(qw,qh,w-qw,h-top-qh,VIEWS.diagonal,fit,PERSP);
+  pane(0,0,qw,qh,VIEWS.front,fit,0);
+  pane(qw,0,w-qw,qh,VIEWS.right,fit,0);
+}
+// Draws the block into one rectangle of the canvas (origin bottom left), seen through rotation M.
+function pane(x,y,w,h,M,scale,persp){
+  gl.viewport(x,y,w,h);
+  gl.uniformMatrix3fv(loc.R,false,[M[0],M[3],M[6],M[1],M[4],M[7],M[2],M[5],M[8]]);
+  gl.uniform1f(loc.scale,scale);gl.uniform1f(loc.aspect,w/h);gl.uniform1f(loc.persp,persp);
   if(nTri){bind(triBuf);gl.uniform1f(loc.edge,0);gl.drawArrays(gl.TRIANGLES,0,nTri);}
   if(nLine){bind(lineBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,nLine);}
 }
 
 // The solid cell under a screen point: cast a ray and clip it by each cell's face planes.
 function pick(px,py){
-  const r=canvas.getBoundingClientRect(),asp=r.width/r.height;
+  const full=canvas.getBoundingClientRect(),r={left:full.left,top:full.top,width:full.width,height:full.height*MAIN},asp=r.width/r.height;
   let x=(px-r.left)/r.width*2-1,y=1-(py-r.top)/r.height*2;
   if(asp>1)x*=asp;else y/=asp;
   const s=baseScale(),inv=v=>[R[0]*v[0]+R[3]*v[1]+R[6]*v[2],R[1]*v[0]+R[4]*v[1]+R[7]*v[2],R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];
-  const at=z=>{const w=1-z*s*0.18;return inv([x*w/s,y*w/s,z]);};
+  const at=z=>{const w=1-z*s*PERSP;return inv([x*w/s,y*w/s,z]);};
   const o=at(0),a=at(1),dir=[a[0]-o[0],a[1]-o[1],a[2]-o[2]];
   let best=null,bt=-Infinity;const ex=1+val('explode');
   for(const c of shown){

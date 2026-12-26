@@ -51,12 +51,16 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
 .dihedral{margin:6px 0}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
 .hint{color:var(--mut);font-size:12px}
+#quad{position:absolute;left:0;right:0;top:55%;bottom:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;border-top:2px solid var(--line)}
+#quad span{font-size:11px;color:var(--mut);padding:3px 7px;user-select:none}
+#quad span:nth-child(odd){border-right:1px solid var(--line)}
+#quad span:nth-child(-n+2){border-bottom:1px solid var(--line)}
 #err{position:absolute;inset:20px;display:none}
-@media (max-width:700px){#tiling{display:flex;overflow-x:auto;padding:3px}#tiling button{flex:0 0 84px}body{flex-direction:column}#view{flex:none;height:56%}aside{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:700px){#tiling{display:flex;overflow-x:auto;padding:3px}#tiling button{flex:0 0 84px}body{flex-direction:column}#view{flex:none;height:66%}aside{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid var(--line)}}
 </style>
 </head>
 <body>
-<div id="view"><canvas id="c" aria-label="3D view of the shapes"></canvas><p id="err">This browser could not start 3D graphics (WebGL).</p></div>
+<div id="view"><canvas id="c" aria-label="3D view of the shapes"></canvas><div id="quad" aria-label="Fixed views"><span>Top</span><span>Perspective</span><span>Front</span><span>Right</span></div><p id="err">This browser could not start 3D graphics (WebGL).</p></div>
 <aside>
   <h1>Space-filling shapes</h1>
   <div id="tiling" role="group" aria-label="Which shapes. Each picture is a flat cross-section."></div>
@@ -84,7 +88,7 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
     <button id="restore">Put cells back</button>
     <button id="reset">Reset view</button>
   </div>
-  <p class="hint">Drag to turn. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it, or from the top where a pattern has flat levels.</p>
+  <p class="hint">Drag the top view to turn; the four below stay fixed. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it, or from the top where a pattern has flat levels.</p>
 </aside>
 <script src="geom.js"></script>
 <script src="surf.js"></script>
