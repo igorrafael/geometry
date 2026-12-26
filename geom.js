@@ -1,0 +1,212 @@
+// Geometry of the honeycombs. No dependencies; used by the viewer (browser) and check.js (node).
+(function (root) {
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]], sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s], dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>mul(a,1/Math.hypot(...a));
+
+// Convex hull of a small point set: faces (vertex loops, counter-clockwise from outside), planes, volume.
+function hull(verts){
+  const faces=[], planes=[], seen=new Set(), n=verts.length;
+  const mid=mul(verts.reduce(add,[0,0,0]),1/n);
+  for(let i=0;i<n;i++)for(let j=i+1;j<n;j++)for(let k=j+1;k<n;k++){
+    let nn=cross(sub(verts[j],verts[i]),sub(verts[k],verts[i]));
+    if(Math.hypot(...nn)<1e-7)continue;
+    nn=norm(nn);
+    if(dot(nn,sub(verts[i],mid))<0)nn=mul(nn,-1);
+    const d=dot(nn,verts[i]);
+    if(verts.some(v=>dot(nn,v)-d>1e-6))continue;
+    const on=[];verts.forEach((v,m)=>{if(Math.abs(dot(nn,v)-d)<1e-6)on.push(m)});
+    const key=on.join(',');if(seen.has(key))continue;seen.add(key);
+    const c=mul(on.reduce((s,m)=>add(s,verts[m]),[0,0,0]),1/on.length);
+    const u=norm(sub(verts[on[0]],c)), w=cross(nn,u);
+    on.sort((a,b)=>Math.atan2(dot(sub(verts[a],c),w),dot(sub(verts[a],c),u))-Math.atan2(dot(sub(verts[b],c),w),dot(sub(verts[b],c),u)));
+    faces.push(on);planes.push([...nn,d]);
+  }
+  let vol=0;
+  for(const f of faces)for(let i=1;i+1<f.length;i++)vol+=dot(sub(verts[f[0]],mid),cross(sub(verts[f[i]],mid),sub(verts[f[i+1]],mid)))/6;
+  return {faces,planes,vol};
+}
+
+// `cut` is the plane of the flat cross-section shown in the selector.
+// A tiling = lattice basis + list of cells {v: vertices, at: position in the unit, type, shade}.
+const cell=(v,at,type,shade=0)=>({v,at,type,shade});
+const signs=[-1,1];
+const axisPts=r=>[[r,0,0],[-r,0,0],[0,r,0],[0,-r,0],[0,0,r],[0,0,-r]];
+const tetPts=s=>[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(p=>mul(p,s));
+
+// Power-diagram (weighted Voronoi) cells for sites in a periodic lattice.
+function voronoi(basis,sites){
+  const nb=[];
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){
+    const t=add(add(mul(basis[0],i),mul(basis[1],j)),mul(basis[2],k));
+    sites.forEach(s=>nb.push({p:add(s.p,t),w:s.w||0}));
+  }
+  return sites.map(s=>{
+    const w=s.w||0;
+    let pl=[];
+    for(const q of nb){
+      const r=sub(q.p,s.p), l=Math.hypot(...r);
+      if(l<1e-9)continue;
+      pl.push([r[0]/l,r[1]/l,r[2]/l,(l*l+w-q.w)/(2*l)]);
+    }
+    pl.sort((a,b)=>a[3]-b[3]);pl=pl.slice(0,40);
+    const vs=[];
+    for(let i=0;i<pl.length;i++)for(let j=i+1;j<pl.length;j++){
+      const a=pl[i],b=pl[j],ab=cross(a,b);
+      for(let k=j+1;k<pl.length;k++){
+        const c=pl[k],det=dot(ab,c);
+        if(Math.abs(det)<1e-7)continue;
+        const x=mul(add(add(mul(cross(b,c),a[3]),mul(cross(c,a),b[3])),mul(ab,c[3])),1/det);
+        if(pl.some(q=>dot(q,x)-q[3]>1e-7))continue;
+        if(!vs.some(v=>Math.hypot(...sub(v,x))<1e-5))vs.push(x);
+      }
+    }
+    return cell(vs,s.p,s.type||0,s.shade||0);
+  });
+}
+
+function weairePhelan(){
+  const B=[[2,0,0],[0,2,0],[0,0,2]];
+  const corner=[[0,0,0],[1,1,1]];
+  const face=[[.5,0,1],[1.5,0,1],[1,.5,0],[1,1.5,0],[0,1,.5],[0,1,1.5]];
+  const make=w=>voronoi(B,[...corner.map((p,i)=>({p,w:0,type:0,shade:i})),...face.map((p,i)=>({p,w,type:1,shade:i>>1}))]);
+  // Choose the weight that gives both shapes the same volume.
+  let lo=-.3,hi=.6;
+  for(let i=0;i<30;i++){const m=(lo+hi)/2,c=make(m);if(hull(c[2].v).vol>hull(c[0].v).vol)hi=m;else lo=m;}
+  return {basis:B,cells:make((lo+hi)/2)};
+}
+
+const R3=Math.sqrt(3);
+const prism=(poly,h)=>[...poly.map(p=>[p[0],p[1],-h/2]),...poly.map(p=>[p[0],p[1],h/2])];
+
+const TILINGS=[
+ {id:'tetoct',cut:{n:[1,1,1],off:0},name:'Tetrahedra + octahedra',types:['Octahedron','Tetrahedron'],
+  note:'Two tetrahedra for every octahedron. Six octahedra and eight tetrahedra meet at each corner.',
+  make:()=>{
+    const basis=[[0,1,1],[1,0,1],[1,1,0]];
+    const c=[cell(axisPts(1),[1,0,0],0)];
+    c.push(cell(tetPts(-.5),[.5,.5,.5],1,0),cell(tetPts(.5),[1.5,.5,.5],1,1));
+    return {basis,cells:c};
+  }},
+ {id:'quarter',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra + tetrahedra',types:['Truncated tetrahedron','Tetrahedron'],
+  note:'The quarter cubic honeycomb. Small tetrahedra fill what the truncated ones leave.',
+  make:()=>{
+    const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
+    const tr=[];
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells:[cell(tr,[0,0,0],0,0),cell(neg(tr),[2,2,6],0,1),cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1)]};
+  }},
+ {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
+  note:'The rectified cubic honeycomb: one cuboctahedron for each octahedron.',
+  make:()=>{
+    const co=[];
+    for(const a of signs)for(const b of signs)co.push([a,b,0],[a,0,b],[0,a,b]);
+    return {basis:[[2,0,0],[0,2,0],[0,0,2]],cells:[cell(co,[0,0,0],0),cell(axisPts(1),[1,1,1],1)]};
+  }},
+ {id:'truncoct',cut:{n:[0,0,1],off:0.02},name:'Truncated octahedra',types:['Truncated octahedron'],
+  note:'Kelvin\'s foam: the nearest-point cells of a body-centred lattice.',
+  make:()=>{const B=[[-1,1,1],[1,-1,1],[1,1,-1]];return {basis:B,cells:voronoi(B,[{p:[0,0,0]}])};}},
+ {id:'rhombic',cut:{n:[0,0,1],off:0.02},name:'Rhombic dodecahedra',types:['Rhombic dodecahedron'],
+  note:'How equal spheres packed face-centred swell to fill space. 12 rhombus faces.',
+  make:()=>{const B=[[0,1,1],[1,0,1],[1,1,0]];return {basis:B,cells:voronoi(B,[{p:[0,0,0]}])};}},
+ {id:'trapezo',cut:{n:[1,0,0],off:0.2},name:'Trapezo-rhombic dodecahedra',types:['Trapezo-rhombic dodecahedron'],
+  note:'The twisted cousin of the rhombic dodecahedron, from hexagonal close packing.',
+  make:()=>{const h=Math.sqrt(2/3),B=[[1,0,0],[.5,R3/2,0],[0,0,2*h]];
+    return {basis:B,cells:voronoi(B,[{p:[0,0,0],shade:0},{p:[.5,R3/6,h],shade:1}])};}},
+ {id:'elongated',cut:{n:[1,1,0],off:0.2},name:'Elongated dodecahedra',types:['Elongated dodecahedron'],
+  note:'A rhombic dodecahedron stretched: 8 rhombi and 4 hexagons.',
+  make:()=>{const B=[[2,0,0],[0,2,0],[1,1,1.8]];return {basis:B,cells:voronoi(B,[{p:[0,0,0]}])};}},
+ {id:'gyro',cut:{n:[0,1,0],off:0.02},name:'Gyrobifastigia',types:['Gyrobifastigium'],
+  note:'Two triangular prisms joined on a square with a quarter turn. Equilateral triangles and squares only.',
+  make:()=>{
+    const v=[[1,1,0],[1,-1,0],[-1,1,0],[-1,-1,0],[0,1,R3],[0,-1,R3],[1,0,-R3],[-1,0,-R3]];
+    const q=v.map(p=>[-p[1],p[0],p[2]]);
+    return {basis:[[2,0,0],[0,2,0],[1,1,2*R3]],cells:[cell(v,[0,0,0],0,0),cell(q,[1,0,R3],0,1)]};
+  }},
+ {id:'disphenoid',cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
+  note:'A tetrahedron that fills space by itself (the regular one cannot). All four faces are the same isosceles triangle.',
+  make:()=>{
+    const cells=[],seen=new Set(),mod=x=>((x%2)+2)%2;
+    for(let ax=0;ax<3;ax++){
+      const o=[0,1,2].filter(i=>i!==ax);
+      const P=(t,u,w)=>{const p=[0,0,0];p[ax]=t;p[o[0]]=u;p[o[1]]=w;return p;};
+      for(const base of [[0,0,0],[1,1,1]]){
+        const ring=[[1,1],[-1,1],[-1,-1],[1,-1]].map(([u,w])=>add(base,P(1,u,w)));
+        for(let i=0;i<4;i++){
+          const v=[base,add(base,P(2,0,0)),ring[i],ring[(i+1)%4]];
+          const c=mul(v.reduce(add,[0,0,0]),.25), key=c.map(x=>mod(x).toFixed(3)).join();
+          if(seen.has(key))continue;seen.add(key);
+          cells.push(cell(v.map(p=>sub(p,c)),c,0,cells.length%4));
+        }
+      }
+    }
+    return {basis:[[2,0,0],[0,2,0],[0,0,2]],cells};
+  }},
+ {id:'weaire',cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
+  note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
+  make:weairePhelan},
+ {id:'hexprism',cut:{n:[0,0,1],off:0.2},name:'Hexagonal prisms',types:['Hexagonal prism'],note:'Honeycomb, stacked.',
+  make:()=>{const hex=[...Array(6).keys()].map(i=>[Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3)]);
+    return {basis:[[1.5,R3/2,0],[0,R3,0],[0,0,1.4]],cells:[cell(prism(hex,1.4),[0,0,0],0)]};}},
+ {id:'triprism',cut:{n:[0,0,1],off:0.2},name:'Triangular prisms',types:['Triangular prism'],note:'The equilateral triangle grid, stacked in layers.',
+  make:()=>{const up=[[0,0],[1,0],[.5,R3/2]],dn=[[1,0],[1.5,R3/2],[.5,R3/2]];
+    const mk=(p,s)=>{const c=[(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3];
+      return cell(prism(p.map(q=>[q[0]-c[0],q[1]-c[1]]),1),[c[0],c[1],0],0,s);};
+    return {basis:[[1,0,0],[.5,R3/2,0],[0,0,1]],cells:[mk(up,0),mk(dn,1)]};}},
+];
+
+// Build a tiling, scaled so the average cell volume is 1.
+function build(id){
+  const t=TILINGS.find(t=>t.id===id), raw=t.make();
+  const [a,b,c]=raw.basis;
+  const period=Math.abs(dot(a,cross(b,c)));
+  const s=Math.cbrt(raw.cells.length/period);
+  const cells=raw.cells.map(k=>{
+    const mid=mul(k.v.reduce(add,[0,0,0]),1/k.v.length);
+    const v=k.v.map(p=>mul(sub(p,mid),s));
+    const at=mul(add(k.at,mid),s); // vertices are relative to `at`
+    return {...k,v,at,...hull(v)};
+  });
+  return {...t,basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
+}
+
+// All cells whose centre lies within radius R of the middle, nearest first.
+function patch(T,R){
+  const [a,b,c]=T.basis, det=dot(a,cross(b,c));
+  const inv=[cross(b,c),cross(c,a),cross(a,b)].map(v=>mul(v,1/det));
+  const mid=T.cells[0].at, reach=inv.map(v=>Math.ceil((R+4)*Math.hypot(...v)));
+  const out=[];
+  for(let i=-reach[0];i<=reach[0];i++)for(let j=-reach[1];j<=reach[1];j++)for(let k=-reach[2];k<=reach[2];k++){
+    const t=add(add(mul(a,i),mul(b,j)),mul(c,k));
+    for(const q of T.cells){
+      const p=sub(add(q.at,t),mid), r=Math.hypot(...p);
+      if(r<=R)out.push({q,p,r});
+    }
+  }
+  return out.sort((x,y)=>x.r-y.r||x.p[2]-y.p[2]||Math.atan2(x.p[1],x.p[0])-Math.atan2(y.p[1],y.p[0]));
+}
+// Flat cross-section: polygons where the plane n.x = off cuts the tiling, in plane coordinates.
+function section(T,n,off,half,cells){
+  n=norm(n);
+  const u=norm(cross(Math.abs(n[2])<.9?[0,0,1]:[0,1,0],n)), w=cross(n,u), out=[];
+  for(const c of cells||patch(T,Math.hypot(off,half*1.42)+2)){
+    const d=c.q.v.map(v=>dot(n,add(v,c.p))-off);
+    if(d.every(x=>x>-1e-6)||d.every(x=>x<1e-6))continue;
+    const pts=[];
+    const put=p=>{const q=[dot(u,p),dot(w,p)];if(!pts.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<1e-5))pts.push(q);};
+    for(const f of c.q.faces)f.forEach((a,i)=>{
+      const b=f[(i+1)%f.length], A=add(c.q.v[a],c.p), B=add(c.q.v[b],c.p);
+      if(Math.abs(d[a])<1e-6)put(A);
+      else if(d[a]*d[b]<0&&Math.abs(d[b])>=1e-6)put(add(A,mul(sub(B,A),d[a]/(d[a]-d[b]))));
+    });
+    if(pts.length<3)continue;
+    const m=pts.reduce((s,p)=>[s[0]+p[0]/pts.length,s[1]+p[1]/pts.length],[0,0]);
+    pts.sort((a,b)=>Math.atan2(a[1]-m[1],a[0]-m[0])-Math.atan2(b[1]-m[1],b[0]-m[0]));
+    out.push({pts,type:c.q.type,shade:c.q.shade});
+  }
+  return out;
+}
+root.Geom={TILINGS,build,patch,hull,section};
+if(typeof module!=='undefined')module.exports=root.Geom;
+})(typeof window!=='undefined'?window:globalThis);

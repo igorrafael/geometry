@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Space-filling shapes</title>
+<meta name="claude:search" content="An interactive 3D viewer of space-filling polyhedra (honeycombs, tessellations of space), starting with tetrahedra and octahedra. Rotate, zoom, pull the cells apart, slice the block open, hide one shape, or build it up cell by cell.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f3ef;--panel:#fff;--ink:#1d1d1f;--mut:#666;--line:#d8d6d0;--acc:#2f6fdb}
+@media (prefers-color-scheme:dark){:root{--bg:#141518;--panel:#1e2025;--ink:#eceef2;--mut:#9aa0aa;--line:#353840;--acc:#6ea2ff}}
+:root[data-theme=light]{--bg:#f4f3ef;--panel:#fff;--ink:#1d1d1f;--mut:#666;--line:#d8d6d0;--acc:#2f6fdb}
+:root[data-theme=dark]{--bg:#141518;--panel:#1e2025;--ink:#eceef2;--mut:#9aa0aa;--line:#353840;--acc:#6ea2ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,sans-serif;display:flex;overflow:hidden}
+#view{flex:1;position:relative;min-width:0;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block}
+aside{width:310px;overflow-y:auto;background:var(--panel);border-left:1px solid var(--line);padding:16px}
+h1{font-size:16px;margin:0 0 10px}
+select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+button{cursor:pointer}
+#tiling{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#tiling button{padding:4px;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:11px;line-height:1.25;text-align:center}
+#tiling button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
+#tiling svg{width:100%;height:auto;aspect-ratio:1;border-radius:4px;display:block}
+h2{font-size:14px;margin:14px 0 0}
+#note{color:var(--mut);margin:4px 0 14px}
+label.s{display:block;margin:10px 0}
+label.s span{display:flex;justify-content:space-between}
+label.s output{color:var(--mut);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.type{display:flex;align-items:center;gap:8px;margin:6px 0}
+.type i{width:14px;height:14px;border-radius:3px;flex:none}
+.type div{flex:1;min-width:0}
+.type small{display:block;color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.hint{color:var(--mut);font-size:12px}
+#err{position:absolute;inset:20px;display:none}
+@media (max-width:700px){#tiling{display:flex;overflow-x:auto;padding:3px}#tiling button{flex:0 0 84px}body{flex-direction:column}#view{flex:none;height:56%}aside{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="view"><canvas id="c" aria-label="3D view of the shapes"></canvas><p id="err">This browser could not start 3D graphics (WebGL).</p></div>
+<aside>
+  <h1>Space-filling shapes</h1>
+  <div id="tiling" role="group" aria-label="Which shapes. Each picture is a flat cross-section."></div>
+  <p class="hint">Each picture is a flat cross-section of that pattern.</p>
+  <h2 id="name"></h2>
+  <p id="note"></p>
+  <div id="types"></div>
+  <label class="s"><span>Pull apart <output></output></span><input id="explode" type="range" min="0" max="1.5" step="0.01" value="0.12"></label>
+  <label class="s"><span>Block size <output></output></span><input id="size" type="range" min="0.6" max="5" step="0.1" value="2.2"></label>
+  <label class="s"><span>Build up <output></output></span><input id="count" type="range" min="1" max="100" step="1" value="100"></label>
+  <label class="s"><span>Slice open <output></output></span><input id="slice" type="range" min="0" max="1" step="0.01" value="0"></label>
+  <div class="row">
+    <button id="play">Play build</button>
+    <button id="spin" aria-pressed="false">Spin</button>
+    <button id="restore">Put cells back</button>
+    <button id="reset">Reset view</button>
+  </div>
+  <p class="hint">Drag to turn. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it.</p>
+</aside>
+<script src="geom.js"></script>
+<script src="viewer.js"></script>
+</body>
+</html>

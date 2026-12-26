@@ -1,0 +1,9 @@
+# Space-filling shapes
+
+Open `index.html` in a browser (no install, no server, works offline).
+
+- `geom.js`: the 12 tilings, built from coordinates and lattices.
+- `viewer.js`: WebGL viewer, with a selector drawn from real cross-sections (`cut` in `geom.js`).
+- `check.js`: `node check.js` tests every tiling for gaps, overlaps, matching faces and volumes.
+
+To add a shape, add an entry to `TILINGS` in `geom.js` (a lattice basis and the cells in one repeating unit), then run the check.
