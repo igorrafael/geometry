@@ -19,10 +19,11 @@ const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer();
 let nTri=0,nLine=0;
 
 const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c']];
+const LIT=[0.91,0.2,0.55];
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-let base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
+let unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
 let R; // view rotation, row-major
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
@@ -53,7 +54,8 @@ function rebuild(){
     if(mode==='solid'){
       shown.push(c);
       k.faces.forEach((f,fi)=>{const nn=k.planes[fi];
-        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,nn[0],nn[1],nn[2],...col);});
+        const paint=lit&&lit.type===k.type&&info[c.k].keys[fi]===lit.key?LIT:col;
+        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,nn[0],nn[1],nn[2],...paint);});
     }
     const lc=mode==='solid'?dark:col;
     for(const f of k.faces)for(let j=0;j<f.length;j++){
@@ -104,12 +106,51 @@ function pick(px,py){
   return best;
 }
 
+// Which cell and face a highlighted kind of face was, so it stays lit while the shape changes.
+function place(l){
+  for(let i=0;i<info.length;i++)if(T.cells[i].type===l.type){const f=info[i].keys.indexOf(l.key);if(f>=0)return {cell:i,face:f};}
+  return null;
+}
+const num=x=>+x.toFixed(2)+'', ang=x=>+x.toFixed(1)+'°';
+const tally=list=>{const m=new Map();for(const x of list)m.set(x,(m.get(x)||0)+1);return [...m].map(([x,n])=>n>1?`${x} (×${n})`:x).join(', ');};
+// A face drawn to shape, with its angle written at each corner.
+function drawing(f){
+  const xs=f.flat.map(p=>p[0]),ys=f.flat.map(p=>p[1]);
+  const x0=Math.min(...xs),y0=Math.min(...ys),w=Math.max(...xs)-x0,h=Math.max(...ys)-y0,s=100/Math.max(w,h);
+  const P=f.flat.map(p=>[(p[0]-x0)*s+(100-w*s)/2+4,104-((p[1]-y0)*s+(100-h*s)/2)]);
+  const m=P.reduce((a,p)=>[a[0]+p[0]/f.n,a[1]+p[1]/f.n],[0,0]);
+  const labels=P.map((p,i)=>`<text x="${(p[0]+(m[0]-p[0])*.3).toFixed(1)}" y="${(p[1]+(m[1]-p[1])*.3+3).toFixed(1)}">${Math.round(f.angles[i])}°</text>`).join('');
+  return `<svg viewBox="0 0 108 108" aria-hidden="true"><polygon points="${P.map(p=>p.map(v=>v.toFixed(1)).join()).join(' ')}"/>${labels}</svg>`;
+}
+// Fills the numbers under each shape's Solid / Edges / Hidden choice.
+function stats(){
+  T.types.forEach((name,type)=>{
+    const box=$('stats'+type);if(!box)return;
+    const d=info[T.cells.findIndex(c=>c.type===type)];
+    box.querySelector('.counts').innerHTML=[['Faces',d.F],['Vertices',d.V],['Edges',d.E]].map(([l,n])=>`<div><b>${n}</b>${l}</div>`).join('');
+    const faces=box.querySelector('.faces');
+    faces.replaceChildren(...d.faces.map(f=>{
+      const el=document.createElement('button');el.type='button';el.className='face';
+      el.setAttribute('aria-pressed',!!lit&&lit.type===type&&lit.key===f.key);el.dataset.key=f.key;
+      el.innerHTML=drawing(f)+`<span><b>${f.count} × ${f.name}</b>Angles ${tally(f.angles.map(ang))}<br>Sides ${tally(f.sides.map(num))}<br>Area ${num(f.area)} · angle sum ${(f.n-2)*180}°</span>`;
+      el.onclick=()=>{
+        lit=lit&&lit.type===type&&lit.key===f.key?null:{type,key:f.key};
+        for(const b of $('types').querySelectorAll('.face'))b.setAttribute('aria-pressed',!!lit&&b.closest('.shape').id==='stats'+lit.type&&b.dataset.key===lit.key);
+        rebuild();
+      };
+      return el;
+    }));
+    box.querySelector('.dihedral').textContent='Angles between faces: '+d.dihedrals.map(x=>`${ang(x.deg)} at ${x.count} edge${x.count>1?'s':''}`).join(', ');
+  });
+}
 // Cells are chosen at normal proportions, so the same ones stay while the slider moves.
 function fill(){all=Geom.patch(base,val('size')).map(c=>({k:base.cells.indexOf(c.q),p0:c.p}));reshape();}
 function reshape(){
-  const s=ratio(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
+  const was=lit&&place(lit);const s=ratio(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
   for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);}
-  rebuild();
+  info=T.cells.map(k=>Geom.describe(k,unit));
+  if(was){const d=info[was.cell];lit={type:lit.type,key:d.keys[was.face]};}
+  stats();rebuild();
 }
 function choose(id,mode=0){
   stop();base=T=Geom.build(id,mode);removed.clear();if($('name').textContent!==T.name)$('stretch').value=0;
@@ -118,14 +159,15 @@ function choose(id,mode=0){
   if(modes2){$('mode').replaceChildren(...modes2.map((m,i)=>new Option(m.label,i)));$('mode').value=mode;$('mode').onchange=e=>choose(id,+e.target.value);}modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
   for(const b of $('tiling').children)b.setAttribute('aria-pressed',b.dataset.id===id);
   $('types').replaceChildren(...T.types.map((name,i)=>{
-    const k=T.cells.find(c=>c.type===i),sides={};k.faces.forEach(f=>sides[f.length]=(sides[f.length]||0)+1);
-    const word={3:'triangle',4:'four-sided',5:'pentagon',6:'hexagon'};
-    const desc=Object.entries(sides).map(([s,n])=>`${n} ${word[s]}${n>1&&s!=4?'s':''}`).join(', ');
+    const wrap=document.createElement('div');wrap.className='shape';wrap.id='stats'+i;
     const el=document.createElement('div');el.className='type';
-    el.innerHTML=`<i style="background:${PALETTE[i][0]}"></i><div>${name}<small>${desc}</small></div><select aria-label="${name} display"><option value="solid">Solid</option><option value="edges">Edges</option><option value="hide">Hidden</option></select>`;
+    el.innerHTML=`<i style="background:${PALETTE[i][0]}"></i><div>${name}</div><select aria-label="${name} display"><option value="solid">Solid</option><option value="edges">Edges</option><option value="hide">Hidden</option></select>`;
     el.querySelector('select').onchange=e=>{modes[i]=e.target.value;rebuild();};
-    return el;
+    wrap.appendChild(el);
+    wrap.insertAdjacentHTML('beforeend','<div class="counts"></div><details open><summary>Faces and angles</summary><div class="faces"></div><p class="dihedral hint"></p></details>');
+    return wrap;
   }));
+  unit=Geom.shortestEdge(base);lit=null;
   fill();save();
 }
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play build';}}

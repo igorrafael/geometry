@@ -44,6 +44,14 @@ for(const t of G.TILINGS)for(const mode of (t.modes||[0]).map((_,i)=>i))for(cons
     if(!T.cells.filter(k=>k.type===0).every(isDis)||(Math.abs(s-1)>.01&&T.cells.filter(k=>k.type===1).some(isDis))){failed++;console.log('FAIL disphenoid labels');}
     else console.log(`     true disphenoids: ${n} of ${T.cells.length}`);
   }
+  // The numbers in the side panel: corners - edges + faces = 2, and each face's angles add up.
+  for(const k of T.cells){
+    const d=G.describe(k,G.shortestEdge(B));
+    const good=d.V-d.E+d.F===2&&d.faces.reduce((s,f)=>s+f.count,0)===d.F&&d.faces.every(f=>Math.abs(f.angles.reduce((a,b)=>a+b,0)-(f.n-2)*180)<1e-6);
+    if(!good){failed++;console.log('FAIL numbers',t.id,s);break;}
+  }
+  if(s===1&&!mode)for(let i=0;i<T.types.length;i++){const d=G.describe(T.cells.find(k=>k.type===i),G.shortestEdge(B));
+    console.log(`     ${T.types[i]}: F${d.F} V${d.V} E${d.E}; ${d.faces.map(f=>f.count+' '+f.name+' ['+f.angles.map(a=>a.toFixed(1))+']').join('; ')}; dihedral ${d.dihedrals.map(x=>x.deg+'x'+x.count)}`);}
   console.log(`${ok?'PASS':'FAIL'} ${t.id}${mode?' mode '+mode:''} at ${s.toFixed(2)}, shapes per kind ${shapeCount}: points ${N}, gaps ${gaps}, overlaps ${overlaps}; inner faces ${inner}, unmatched ${bad}; unit ${unit.toFixed(4)} vs cells ${sum.toFixed(4)}\n   ${shapes.join('; ')}`);
 }
 console.log(failed?failed+' FAILED':'all passed');process.exit(failed?1:0);

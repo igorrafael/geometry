@@ -214,6 +214,58 @@ function section(T,n,off,half,cells){
   }
   return out;
 }
-root.Geom={TILINGS,build,patch,hull,section,stretch,stretcher};
+// Numbers for one cell: corners, edges, faces, and each kind of face with its angles.
+// Lengths are divided by `unit`. Faces that are congruent (mirror images too) share a key.
+const len=(a,b)=>Math.hypot(...sub(a,b)), deg=r=>r*180/Math.PI, clamp=x=>Math.max(-1,Math.min(1,x));
+const same=(a,b,tol)=>Math.abs(a-b)<tol;
+function faceName(sides,angles){
+  const n=sides.length, eq=(a,b)=>same(a,b,2e-3), deq=(a,b)=>same(a,b,.15);
+  const allS=sides.every(s=>eq(s,sides[0])), allA=angles.every(a=>deq(a,angles[0]));
+  if(n===3){
+    if(allS)return 'Equilateral triangle';
+    const iso=sides.some((s,i)=>eq(s,sides[(i+1)%3])), right=angles.some(a=>deq(a,90));
+    return (right?'Right ':'')+(iso?(right?'isosceles ':'Isosceles '):(right?'':'Scalene '))+'triangle';
+  }
+  if(n===4){
+    if(allS)return allA?'Square':'Rhombus';
+    if(allA)return 'Rectangle';
+    if(eq(sides[0],sides[2])&&eq(sides[1],sides[3]))return 'Parallelogram';
+    if([0,1].some(i=>eq(sides[i],sides[i+1])&&eq(sides[i+2],sides[(i+3)%4])))return 'Kite';
+    if([0,1].some(i=>deq(angles[i],angles[i+1])&&deq(angles[i+2],angles[(i+3)%4])))return 'Isosceles trapezoid';
+    return 'Quadrilateral';
+  }
+  const word={5:'pentagon',6:'hexagon',8:'octagon'}[n]||n+'-gon';
+  return (allS&&allA?'Regular ':allS?'Equal-sided ':'Irregular ')+word;
+}
+function describe(k,unit){
+  const faces=new Map(), keys=[], dihedral=new Map(), edges=new Map();
+  k.faces.forEach((f,fi)=>{
+    const P=f.map(i=>k.v[i]), n=P.length;
+    const sides=P.map((p,i)=>len(p,P[(i+1)%n])/unit);
+    const angles=P.map((p,i)=>{const a=sub(P[(i+n-1)%n],p),b=sub(P[(i+1)%n],p);return deg(Math.acos(clamp(dot(a,b)/Math.hypot(...a)/Math.hypot(...b))));});
+    // The smallest way of reading (angle, next side) round the face, in either direction.
+    const read=(i,d)=>[...Array(n).keys()].map(j=>{const c=((i+d*j)%n+n)%n;return angles[c].toFixed(0)+':'+sides[d>0?c:(c+n-1)%n].toFixed(2);}).join();
+    const key=[...Array(n).keys()].flatMap(i=>[read(i,1),read(i,-1)]).sort()[0];
+    keys.push(key);
+    let e=faces.get(key);
+    if(!e){
+      let area=[0,0,0];for(let i=1;i+1<n;i++)area=add(area,cross(sub(P[i],P[0]),sub(P[i+1],P[0])));
+      const u=norm(sub(P[1],P[0])), w=cross(k.planes[fi].slice(0,3),u);
+      e={key,name:faceName(sides,angles),n,count:0,sides,angles,area:Math.hypot(...area)/2/unit/unit,flat:P.map(p=>[dot(sub(p,P[0]),u)/unit,dot(sub(p,P[0]),w)/unit])};
+      faces.set(key,e);
+    }
+    e.count++;
+    f.forEach((a,i)=>{const b=f[(i+1)%n], id=Math.min(a,b)+'-'+Math.max(a,b);(edges.get(id)||edges.set(id,[]).get(id)).push(fi);});
+  });
+  for(const [a,b] of edges.values()){
+    const d=(180-deg(Math.acos(clamp(dot(k.planes[a],k.planes[b]))))).toFixed(1);
+    dihedral.set(d,(dihedral.get(d)||0)+1);
+  }
+  return {V:k.v.length,E:edges.size,F:k.faces.length,keys,
+    faces:[...faces.values()].sort((a,b)=>a.n-b.n||b.count-a.count),
+    dihedrals:[...dihedral].map(([d,count])=>({deg:+d,count})).sort((a,b)=>a.deg-b.deg)};
+}
+const shortestEdge=T=>Math.min(...T.cells.flatMap(k=>k.faces.flatMap(f=>f.map((a,i)=>len(k.v[a],k.v[f[(i+1)%f.length]])))));
+root.Geom={TILINGS,build,patch,hull,section,stretch,stretcher,describe,shortestEdge};
 if(typeof module!=='undefined')module.exports=root.Geom;
 })(typeof window!=='undefined'?window:globalThis);
