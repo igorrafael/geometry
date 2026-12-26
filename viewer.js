@@ -24,7 +24,7 @@ const LIT=[0.91,0.2,0.55];
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-let wasSplit=false,unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
+let floor='',wasSplit=false,unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
 let R; // view rotation, row-major
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
@@ -41,7 +41,7 @@ function labels(){
   set('explode',Math.round(val('explode')*100)+'%');
   set('size',all.length+' cells');
   set('count',Math.min(all.length,Math.ceil(val('count')/100*all.length))+' of '+all.length);
-  set('slice',val('slice')?Math.round(val('slice')*100)+'%':'off');
+  set('slice',val('slice')?floor||Math.round(val('slice')*100)+'%':'off');
 }
 
 function rebuild(){
@@ -49,7 +49,14 @@ function rebuild(){
   if(base.levels)sliceDir=[0,0,1];
   const n=Math.ceil(val('count')/100*all.length);
   let ext=0;for(const c of all)ext=Math.max(ext,dot(c.p,sliceDir));
-  const cut=val('slice')?ext-val('slice')*(2*ext+0.01):Infinity;
+  let cut=val('slice')?ext-val('slice')*(2*ext+0.01):Infinity;
+  // With flat levels, each step of the slider stops exactly at one of them.
+  floor='';
+  if(base.levels&&val('slice')){
+    const heights=[...new Set(all.map(c=>+c.g[2].toFixed(4)))].sort((a,b)=>a-b);
+    const i=Math.round((1-val('slice'))*(heights.length-1));
+    cut=heights[i]+1e-3;floor=`floor ${i+1} of ${heights.length}`;
+  }
   const tri=[],line=[];shown=[];
   const dark=[0.08,0.09,0.11];
   all.slice(0,n).forEach((c,i)=>{
@@ -71,7 +78,7 @@ function rebuild(){
   if(T.shell&&$('outline').checked){
     const seen=new Set();
     for(const c of all.slice(0,n)){
-      if(seen.has(c.g.join())||dot(c.g,sliceDir)>cut)continue;seen.add(c.g.join());
+      if(seen.has(c.g.join())||dot(c.g,sliceDir)>cut-(base.levels?0.01:0))continue;seen.add(c.g.join());
       for(const f of T.shell.faces)for(let j=0;j<f.length;j++){
         const a=f[j],b=f[(j+1)%f.length];
         if(a<b)for(const v of [a,b])line.push(...T.shell.v[v],...c.g,...c.g,0,0,1,...SHELL);

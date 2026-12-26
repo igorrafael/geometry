@@ -172,6 +172,17 @@ const TILINGS=[
     };
     return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells:[half(1),half(-1)]};
   }},
+ {id:'eighths',levels:true,cut:{n:[0,0,1],off:.3},name:'Rhombic dodecahedra in 8 pieces',types:['Eighth','Eighth (second colour)'],
+  note:'Each rhombic dodecahedron cut on all three axes. The 8 pieces are the same shape, coloured alternately: a double pyramid with 6 triangle faces, worth 3 of the disphenoids. All the cuts line up into flat planes in three directions.',
+  make:()=>{
+    const cells=[];
+    for(const x of signs)for(const y of signs)for(const z of signs){
+      const v=[[0,0,0],[2*x,0,0],[0,2*y,0],[0,0,2*z],[x,y,z]], c=mul(v.reduce(add,[0,0,0]),.2);
+      cells.push({...cell(v.map(p=>sub(p,c)),c,x*y*z>0?0:1),home:[0,0,0]});
+    }
+    const shell=[...axisPts(2)];for(const x of signs)for(const y of signs)for(const z of signs)shell.push([x,y,z]);
+    return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells,shell};
+  }},
  {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
