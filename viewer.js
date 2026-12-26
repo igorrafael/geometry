@@ -22,15 +22,18 @@ const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-let T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
+let base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
 let R; // view rotation, row-major
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
 function resetView(){R=mm(rot('x',0.45),mm(rot('y',-0.6),rot('x',-Math.PI/2)));zoom=1;draw();}
 
 const val=id=>+$(id).value;
+// The slider is logarithmic, so squashing and stretching get equal room.
+const ratio=()=>Math.pow(3,val('stretch'));
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('output').textContent=t;
+  set('stretch',Math.round(ratio()*100)+'%');
   set('explode',Math.round(val('explode')*100)+'%');
   set('size',all.length+' cells');
   set('count',Math.min(all.length,Math.ceil(val('count')/100*all.length))+' of '+all.length);
@@ -64,7 +67,7 @@ function rebuild(){
 }
 
 // Zoom so the whole block fits, however far it is pulled apart.
-const baseScale=()=>zoom*0.82/((val('size')+0.3)*(1+val('explode'))+0.55);
+const baseScale=()=>zoom*0.82/((val('size')+0.3)*(1+val('explode'))*Math.max(Math.pow(ratio(),2/3),Math.pow(ratio(),-1/3))+0.55);
 function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);['p','c','n','col'].forEach((a,i)=>gl.vertexAttribPointer(loc[a],3,gl.FLOAT,false,48,i*12));}
 let queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(render);}
@@ -101,9 +104,15 @@ function pick(px,py){
   return best;
 }
 
-function fill(){all=Geom.patch(T,val('size'));rebuild();}
+// Cells are chosen at normal proportions, so the same ones stay while the slider moves.
+function fill(){all=Geom.patch(base,val('size')).map(c=>({k:base.cells.indexOf(c.q),p0:c.p}));reshape();}
+function reshape(){
+  const s=ratio(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
+  for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);}
+  rebuild();
+}
 function choose(id){
-  stop();T=Geom.build(id);removed.clear();modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
+  stop();base=T=Geom.build(id);removed.clear();$('stretch').value=0;modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
   for(const b of $('tiling').children)b.setAttribute('aria-pressed',b.dataset.id===id);
   $('types').replaceChildren(...T.types.map((name,i)=>{
     const k=T.cells.find(c=>c.type===i),sides={};k.faces.forEach(f=>sides[f.length]=(sides[f.length]||0)+1);
@@ -131,6 +140,7 @@ for(const t of Geom.TILINGS){
   el.onclick=()=>{history.replaceState(null,'','#'+t.id);choose(t.id);};
   $('tiling').appendChild(el);
 }
+$('stretch').oninput=reshape;
 $('explode').oninput=()=>{labels();draw();};
 $('size').oninput=()=>{removed.clear();fill();};
 $('count').oninput=()=>{stop();rebuild();};
@@ -146,7 +156,7 @@ $('play').onclick=()=>{
 function spin(){if(!spinning)return;R=mm(rot('y',0.006),R);draw();requestAnimationFrame(spin);}
 $('spin').onclick=()=>{spinning=!spinning;$('spin').setAttribute('aria-pressed',spinning);$('spin').textContent=spinning?'Stop spin':'Spin';spin();};
 $('restore').onclick=()=>{removed.clear();rebuild();};
-$('reset').onclick=()=>{sliceDir=[0,0,1];$('slice').value=0;lastSlice=0;$('explode').value=0.12;resetView();rebuild();};
+$('reset').onclick=()=>{sliceDir=[0,0,1];$('slice').value=0;lastSlice=0;$('explode').value=0.12;$('stretch').value=0;resetView();reshape();};
 
 const pts=new Map();let moved=0,pinch=0;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)moved=0;else moved=99;pinch=0;};

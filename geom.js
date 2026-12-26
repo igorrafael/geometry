@@ -78,7 +78,6 @@ function weairePhelan(){
 }
 
 const R3=Math.sqrt(3);
-const prism=(poly,h)=>[...poly.map(p=>[p[0],p[1],-h/2]),...poly.map(p=>[p[0],p[1],h/2])];
 
 const TILINGS=[
  {id:'tetoct',cut:{n:[1,1,1],off:0},name:'Tetrahedra + octahedra',types:['Octahedron','Tetrahedron'],
@@ -124,8 +123,8 @@ const TILINGS=[
     const q=v.map(p=>[-p[1],p[0],p[2]]);
     return {basis:[[2,0,0],[0,2,0],[1,1,2*R3]],cells:[cell(v,[0,0,0],0,0),cell(q,[1,0,R3],0,1)]};
   }},
- {id:'disphenoid',cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
-  note:'A tetrahedron that fills space by itself (the regular one cannot). All four faces are the same isosceles triangle.',
+ {id:'disphenoid',axis:[1,1,1],cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
+  note:'A tetrahedron that fills space by itself (the regular one cannot). At 100% all four faces are the same isosceles triangle. Change the proportions and it is still one tetrahedron shape, with its mirror image, but no longer a disphenoid.',
   make:()=>{
     const cells=[],seen=new Set(),mod=x=>((x%2)+2)%2;
     for(let ax=0;ax<3;ax++){
@@ -143,17 +142,9 @@ const TILINGS=[
     }
     return {basis:[[2,0,0],[0,2,0],[0,0,2]],cells};
   }},
- {id:'weaire',cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
+ {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
- {id:'hexprism',cut:{n:[0,0,1],off:0.2},name:'Hexagonal prisms',types:['Hexagonal prism'],note:'Honeycomb, stacked.',
-  make:()=>{const hex=[...Array(6).keys()].map(i=>[Math.cos(i*Math.PI/3),Math.sin(i*Math.PI/3)]);
-    return {basis:[[1.5,R3/2,0],[0,R3,0],[0,0,1.4]],cells:[cell(prism(hex,1.4),[0,0,0],0)]};}},
- {id:'triprism',cut:{n:[0,0,1],off:0.2},name:'Triangular prisms',types:['Triangular prism'],note:'The equilateral triangle grid, stacked in layers.',
-  make:()=>{const up=[[0,0],[1,0],[.5,R3/2]],dn=[[1,0],[1.5,R3/2],[.5,R3/2]];
-    const mk=(p,s)=>{const c=[(p[0][0]+p[1][0]+p[2][0])/3,(p[0][1]+p[1][1]+p[2][1])/3];
-      return cell(prism(p.map(q=>[q[0]-c[0],q[1]-c[1]]),1),[c[0],c[1],0],0,s);};
-    return {basis:[[1,0,0],[.5,R3/2,0],[0,0,1]],cells:[mk(up,0),mk(dn,1)]};}},
 ];
 
 // Build a tiling, scaled so the average cell volume is 1.
@@ -186,6 +177,17 @@ function patch(T,R){
   }
   return out.sort((x,y)=>x.r-y.r||x.p[2]-y.p[2]||Math.atan2(x.p[1],x.p[0])-Math.atan2(y.p[1],y.p[0]));
 }
+// Stretch a whole tiling by factor s along T.axis, keeping volumes the same. A linear map of a
+// space-filling tiling still fills space face to face, so every setting is a valid tiling.
+function stretcher(T,s){
+  const a=norm(T.axis||[0,0,1]), k=Math.cbrt(1/s);
+  return p=>mul(add(p,mul(a,(s-1)*dot(p,a))),k);
+}
+function stretch(T,s){
+  const M=stretcher(T,s);
+  return {...T,basis:T.basis.map(M),cells:T.cells.map(c=>{const v=c.v.map(M);return {...c,v,at:M(c.at),...hull(v)};})};
+}
+
 // Flat cross-section: polygons where the plane n.x = off cuts the tiling, in plane coordinates.
 function section(T,n,off,half,cells){
   n=norm(n);
@@ -207,6 +209,6 @@ function section(T,n,off,half,cells){
   }
   return out;
 }
-root.Geom={TILINGS,build,patch,hull,section};
+root.Geom={TILINGS,build,patch,hull,section,stretch,stretcher};
 if(typeof module!=='undefined')module.exports=root.Geom;
 })(typeof window!=='undefined'?window:globalThis);
