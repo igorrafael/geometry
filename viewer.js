@@ -178,8 +178,8 @@ function pane(x,y,w,h,M,scale,persp){
   gl.uniform1f(loc.scale,scale);gl.uniform1f(loc.aspect,w/h);gl.uniform1f(loc.persp,persp);
   if(nTri){bind(triBuf);gl.uniform1f(loc.edge,0);gl.drawArrays(gl.TRIANGLES,0,nTri);}
   if(nLine){bind(lineBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,nLine);}
-  // Axes are drawn over everything, so they stay visible through the block.
-  gl.disable(gl.DEPTH_TEST);bind(axisBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,6);gl.enable(gl.DEPTH_TEST);
+  // The axes start at the middle of the figure and are hidden by whatever is in front of them.
+  bind(axisBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,6);
 }
 
 // The solid cell under a screen point: cast a ray and clip it by each cell's face planes.
