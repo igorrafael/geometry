@@ -123,12 +123,14 @@ const TILINGS=[
     const q=v.map(p=>[-p[1],p[0],p[2]]);
     return {basis:[[2,0,0],[0,2,0],[1,1,2*R3]],cells:[cell(v,[0,0,0],0,0),cell(q,[1,0,R3],0,1)]};
   }},
- {id:'disphenoid',axis:[1,1,1],
-  // Other ways to stretch a pattern. Straight up, the cells whose two long edges are level stay disphenoids.
-  modes:[{label:'Along a diagonal (one shape)'},
-    {label:'Straight up (true disphenoids stay)',axis:[0,0,1],types:['True disphenoid','Second shape'],
-     typeOf:c=>c.v.some((a,i)=>c.v.slice(i+1).some(b=>Math.abs(a[2]-b[2])>1.9&&Math.abs(a[0]-b[0])<1e-9&&Math.abs(a[1]-b[1])<1e-9))?1:0}],cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
-  note:'A tetrahedron that fills space by itself (the regular one cannot). At 100% all four faces are the same isosceles triangle. Stretched along a diagonal it stays one shape (with its mirror image) but is no longer a disphenoid. Stretched straight up, a third of the cells stay true disphenoids.',
+ {id:'disphenoid',
+  // One type per pair of axes the two long edges run along; stretched unequally, they stop looking alike.
+  typeOf:c=>{
+    const ax=new Set();
+    c.v.forEach((a,i)=>c.v.slice(i+1).forEach(b=>{const d=sub(a,b),n=[0,1,2].filter(k=>Math.abs(d[k])>1e-9);if(n.length===1)ax.add(n[0]);}));
+    return {'01':0,'02':1,'12':2}[[...ax].sort().join('')];
+  },cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Long edges along X and Y','Long edges along X and Z','Long edges along Y and Z'],
+  note:'A tetrahedron that fills space by itself (the regular one cannot). At 100% all four faces are the same isosceles triangle. Cells are coloured by the two axes their long edges follow: while those two axes have the same proportion, that colour stays a true disphenoid. The diagonal slider keeps every cell one shape instead.',
   make:()=>{
     const cells=[],seen=new Set(),mod=x=>((x%2)+2)%2;
     for(let ax=0;ax<3;ax++){
@@ -192,14 +194,14 @@ const TILINGS=[
     const first={...raw.cells.splice(i,1)[0],at};
     return {basis:raw.basis,cells:[first,...raw.cells]};
   }},
- {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
+ {id:'weaire',cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
 ];
 
 // Build a tiling, scaled so the average cell volume is 1.
-function build(id,mode=0){
-  const def=TILINGS.find(t=>t.id===id), t={...def,...(def.modes||[])[mode]}, raw=def.make();
+function build(id){
+  const t=TILINGS.find(t=>t.id===id), raw=t.make();
   if(t.typeOf)raw.cells=raw.cells.map(c=>({...c,type:t.typeOf(c)}));
   const [a,b,c]=raw.basis;
   const period=Math.abs(dot(a,cross(b,c)));
@@ -233,11 +235,14 @@ function patch(T,R){
   const floors=(x,y)=>x.p[2]-y.p[2]||Math.hypot(x.g[0],x.g[1])-Math.hypot(y.g[0],y.g[1])||Math.atan2(x.g[1],x.g[0])-Math.atan2(y.g[1],y.g[0]);
   return out.sort(T.levels?floors:T.cells[0].home?whole:around);
 }
-// Stretch a whole tiling by factor s along T.axis, keeping volumes the same. A linear map of a
-// space-filling tiling still fills space face to face, so every setting is a valid tiling.
-function stretcher(T,s){
-  const a=norm(T.axis||[0,0,1]), k=Math.cbrt(1/s);
-  return p=>mul(add(p,mul(a,(s-1)*dot(p,a))),k);
+// Stretch a whole tiling: s.x, s.y, s.z scale each axis; s.d stretches along the (1,1,1) diagonal,
+// keeping volumes. A linear map of a space-filling tiling still fills space face to face, so every
+// setting is a valid tiling. `undo` gives the reverse map.
+function stretcher(T,s,undo){
+  const {x=1,y=1,z=1,d=1}=s, k=Math.cbrt(1/d);
+  const along=(p,f,k)=>{const t=(p[0]+p[1]+p[2])/3*(f-1);return [(p[0]+t)*k,(p[1]+t)*k,(p[2]+t)*k];};
+  return undo?p=>along([p[0]/x,p[1]/y,p[2]/z],1/d,1/k)
+    :p=>{const q=along(p,d,k);return [q[0]*x,q[1]*y,q[2]*z];};
 }
 function stretch(T,s){
   const M=stretcher(T,s);

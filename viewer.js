@@ -21,7 +21,7 @@ const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer(), axisBuf=gl.createBuff
 const AXES=[[[1,0,0],[0.9,0.16,0.16]],[[0,1,0],[0.13,0.66,0.2]],[[0,0,1],[0.14,0.39,0.95]]];
 let nTri=0,nLine=0;
 
-const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c']];
+const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c'],['#2a9d5c','#4db87c','#1f8049','#73c99a']];
 const ZERO=[0,0,0], SHELL=[0.91,0.2,0.55];
 // The three sheets of the paper: computed once, on first use.
 const SHEETS={
@@ -87,13 +87,17 @@ const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[
 function resetView(){R=mm(rot('x',0.45),mm(rot('y',-0.6),rot('x',-Math.PI/2)));zoom=1;draw();}
 
 const val=id=>+$(id).value;
-// The slider is logarithmic, so squashing and stretching get equal room.
+// The sliders are logarithmic, so squashing and stretching get equal room. d is the disphenoid's diagonal.
 // Whole dodecahedra are far bigger than single cells, so the block size reaches further for them.
 const radius=()=>val('size')*(base&&base.shell?1.7:1);
-const ratio=()=>Math.pow(3,val('stretch'));
+const AXIS_IDS=['x','y','z','d'];
+const ratios=()=>Object.fromEntries(AXIS_IDS.map(k=>[k,Math.pow(3,val('stretch-'+k))]));
+// How far the stretched block can reach, compared with the unstretched one.
+const spread=()=>{const r=ratios();return Math.max(r.x,r.y,r.z)*Math.max(Math.pow(r.d,2/3),Math.pow(r.d,-1/3));};
+const resetStretch=()=>{for(const k of AXIS_IDS)$('stretch-'+k).value=0;};
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('output').textContent=t;
-  set('stretch',Math.round(ratio()*100)+'%');
+  for(const k of AXIS_IDS)set('stretch-'+k,Math.round(ratios()[k]*100)+'%');
   set('explode',Math.round(val('explode')*100)+'%');
   set('size',all.length+' cells');
   set('count',Math.min(all.length,Math.ceil(val('count')/100*all.length))+' of '+all.length);
@@ -148,7 +152,7 @@ function rebuild(){
 }
 
 // Zoom so the whole block fits, however far it is pulled apart.
-const baseScale=()=>zoom*0.82/((radius()+0.3)*(1+val('explode'))*Math.max(Math.pow(ratio(),2/3),Math.pow(ratio(),-1/3))+0.55);
+const baseScale=()=>zoom*0.82/((radius()+0.3)*(1+val('explode'))*spread()+0.55);
 function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);['p','c','g','n','col'].forEach((a,i)=>gl.vertexAttribPointer(loc[a],3,gl.FLOAT,false,60,i*12));}
 let queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(render);}
@@ -225,6 +229,11 @@ function stats(){
   T.types.forEach((name,type)=>{
     const box=$('stats'+type);if(!box)return;
     const d=info[T.cells.findIndex(c=>c.type===type)];
+    if(base.id==='disphenoid'){
+      const k=T.cells.find(c=>c.type===type),len=(a,b)=>Math.hypot(...[0,1,2].map(i=>k.v[a][i]-k.v[b][i]));
+      const same=[[0,1,2,3],[0,2,1,3],[0,3,1,2]].every(([a,b,c,e])=>Math.abs(len(a,b)-len(c,e))<1e-6);
+      box.querySelector('.type div').textContent=name+(same?' (true disphenoid)':'');
+    }
     box.querySelector('.counts').innerHTML=[['Faces',d.F],['Vertices',d.V],['Edges',d.E]].map(([l,n])=>`<div><b>${n}</b>${l}</div>`).join('');
     const faces=box.querySelector('.faces');
     faces.replaceChildren(...d.faces.map(f=>{
@@ -244,17 +253,15 @@ function stats(){
 // Cells are chosen at normal proportions, so the same ones stay while the slider moves.
 function fill(){all=Geom.patch(base,radius()).map(c=>({k:base.cells.indexOf(c.q),p0:c.p,g0:c.g}));reshape();}
 function reshape(){
-  const was=lit&&place(lit);const s=ratio(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
+  const was=lit&&place(lit);const s=ratios(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
   for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);c.g=c.g0&&M(c.g0);}
   info=T.cells.map(k=>Geom.describe(k,unit));
   if(was){const d=info[was.cell];lit={type:lit.type,key:d.keys[was.face]};}
   stats();rebuild();
 }
-function choose(id,mode=0){
-  stop();base=T=Geom.build(id,mode);removed.clear();if($('name').textContent!==T.name)$('stretch').value=0;
-  const modes2=Geom.TILINGS.find(t=>t.id===id).modes;
-  $('modebox').hidden=!modes2;
-  if(modes2){$('mode').replaceChildren(...modes2.map((m,i)=>new Option(m.label,i)));$('mode').value=mode;$('mode').onchange=e=>choose(id,+e.target.value);}modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
+function choose(id){
+  stop();base=T=Geom.build(id);removed.clear();resetStretch();$('diagonalbox').hidden=id!=='disphenoid';
+  modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
   for(const b of $('tiling').children)b.setAttribute('aria-pressed',b.dataset.id===id);
   $('types').replaceChildren(...T.types.map((name,i)=>{
     const wrap=document.createElement('div');wrap.className='shape';wrap.id='stats'+i;
@@ -308,7 +315,7 @@ for(const t of Geom.TILINGS){
   el.onclick=()=>{history.replaceState(null,'','#'+t.id);choose(t.id);};
   $('tiling').appendChild(el);
 }
-$('stretch').oninput=reshape;
+for(const k of AXIS_IDS)$('stretch-'+k).oninput=reshape;
 $('outline').onchange=rebuild;
 $('flat').onchange=rebuild;
 $('sheet').onchange=()=>{sheetInfo();rebuild();};
@@ -327,7 +334,7 @@ $('play').onclick=()=>{
 function spin(){if(!spinning)return;R=mm(rot('y',0.006),R);draw();requestAnimationFrame(spin);}
 $('spin').onclick=()=>{spinning=!spinning;$('spin').setAttribute('aria-pressed',spinning);$('spin').textContent=spinning?'Stop spin':'Spin';spin();};
 $('restore').onclick=()=>{removed.clear();rebuild();};
-$('reset').onclick=()=>{sliceDir=[0,0,1];$('slice').value=0;lastSlice=0;$('explode').value=0.12;$('stretch').value=0;resetView();reshape();};
+$('reset').onclick=()=>{sliceDir=[0,0,1];$('slice').value=0;lastSlice=0;$('explode').value=0.12;resetStretch();resetView();reshape();};
 
 const pts=new Map();let moved=0,pinch=0;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);if(pts.size===1)moved=0;else moved=99;pinch=0;};

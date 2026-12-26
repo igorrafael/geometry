@@ -7,6 +7,6 @@ Open `index.html` in a browser (no install, no server, works offline).
 - `surf.js`: the three minimal disks of Finch's paper (arXiv:2610.22013), from the Weierstrass formula.
 - `stamp.py`: run after changing a script, so browsers fetch the new one.
 - `check.js`: `node check.js` tests every tiling for gaps, overlaps, matching faces and volumes,
-  at several proportions.
+  at several proportions along X, Y and Z.
 
 To add a shape, add an entry to `TILINGS` in `geom.js` (a lattice basis and the cells in one repeating unit), then run the check.

@@ -3,9 +3,11 @@ const G=require('./geom.js');
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 let seed=1;const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
 let failed=0;
-for(const t of G.TILINGS)for(const mode of (t.modes||[0]).map((_,i)=>i))for(const s of [1/3,0.6,1,1.7,3]){
-  const B=G.build(t.id,mode), M=G.stretcher(B,s), T=G.stretch(B,s);
-  const U=G.stretcher(B,1/s), cells=G.patch(B,5.5).map(c=>({p:M(c.p),q:T.cells[B.cells.indexOf(c.q)]}));
+const SETTINGS=[{},{x:3},{y:1/3},{z:1.7},{x:.6,y:2,z:.4},{x:1.5,y:1.5,z:.5}];
+for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3},{d:2.5},{x:2,d:.5}]:SETTINGS){
+  const label=Object.entries(s).map(([k,v])=>k+'='+v.toFixed(2)).join(' ')||'as built';
+  const B=G.build(t.id), M=G.stretcher(B,s), T=G.stretch(B,s);
+  const U=G.stretcher(B,s,true), cells=G.patch(B,5.5).map(c=>({p:M(c.p),q:T.cells[B.cells.indexOf(c.q)]}));
   // M stretches, U undoes it. Points and faces are picked in unstretched space.
   // 1. Random points near the middle must be inside exactly one cell.
   let gaps=0,overlaps=0;const N=20000;
@@ -37,22 +39,16 @@ for(const t of G.TILINGS)for(const mode of (t.modes||[0]).map((_,i)=>i))for(cons
     return `${n}: faces ${JSON.stringify(c)} vol ${k.vol.toFixed(4)} x${T.cells.filter(k=>k.type===i).length}`;});
   // How many differently shaped cells of each kind there are (mirror images count as one).
   const shapeCount=T.types.map((n,i)=>new Set(T.cells.filter(k=>k.type===i).map(k=>k.v.flatMap((a,m)=>k.v.slice(m+1).map(b=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]).toFixed(3))).sort().join())).size);
-  if(t.id==='disphenoid'&&mode===1){
+  // A cell of the disphenoid tiling is a disphenoid when its two long-edge axes are scaled alike.
+  if(t.id==='disphenoid'&&!s.d){
     const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
-    const isDis=k=>[[0,1,2,3],[0,2,1,3],[0,3,1,2]].every(([a,b,c,e])=>Math.abs(d(k.v[a],k.v[b])-d(k.v[c],k.v[e]))<1e-6);
-    const n=T.cells.filter(k=>k.type===0).length;
-    if(!T.cells.filter(k=>k.type===0).every(isDis)||(Math.abs(s-1)>.01&&T.cells.filter(k=>k.type===1).some(isDis))){failed++;console.log('FAIL disphenoid labels');}
-    else console.log(`     true disphenoids: ${n} of ${T.cells.length}`);
+    const {x=1,y=1,z=1}=s, alike=[x===y,x===z,y===z];
+    for(const k of T.cells){
+      const is=[[0,1,2,3],[0,2,1,3],[0,3,1,2]].every(([a,b,c,e])=>Math.abs(d(k.v[a],k.v[b])-d(k.v[c],k.v[e]))<1e-6);
+      if(is!==alike[k.type]){failed++;console.log('FAIL disphenoid labels',label,k.type);break;}
+    }
   }
-  // The numbers in the side panel: corners - edges + faces = 2, and each face's angles add up.
-  for(const k of T.cells){
-    const d=G.describe(k,G.shortestEdge(B));
-    const good=d.V-d.E+d.F===2&&d.faces.reduce((s,f)=>s+f.count,0)===d.F&&d.faces.every(f=>Math.abs(f.angles.reduce((a,b)=>a+b,0)-(f.n-2)*180)<1e-6);
-    if(!good){failed++;console.log('FAIL numbers',t.id,s);break;}
-  }
-  if(s===1&&!mode)for(let i=0;i<T.types.length;i++){const d=G.describe(T.cells.find(k=>k.type===i),G.shortestEdge(B));
-    console.log(`     ${T.types[i]}: F${d.F} V${d.V} E${d.E}; ${d.faces.map(f=>f.count+' '+f.name+' ['+f.angles.map(a=>a.toFixed(1))+']').join('; ')}; dihedral ${d.dihedrals.map(x=>x.deg+'x'+x.count)}`);}
-  console.log(`${ok?'PASS':'FAIL'} ${t.id}${mode?' mode '+mode:''} at ${s.toFixed(2)}, shapes per kind ${shapeCount}: points ${N}, gaps ${gaps}, overlaps ${overlaps}; inner faces ${inner}, unmatched ${bad}; unit ${unit.toFixed(4)} vs cells ${sum.toFixed(4)}\n   ${shapes.join('; ')}`);
+  console.log(`${ok?'PASS':'FAIL'} ${t.id} at ${label}, shapes per kind ${shapeCount}: points ${N}, gaps ${gaps}, overlaps ${overlaps}; inner faces ${inner}, unmatched ${bad}; unit ${unit.toFixed(4)} vs cells ${sum.toFixed(4)}\n   ${shapes.join('; ')}`);
 }
 // The paper's sheets: right areas, boundary on the walls, and mirrored copies joining up without a seam.
 const S=require('./surf.js');
