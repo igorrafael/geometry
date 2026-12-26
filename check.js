@@ -77,4 +77,11 @@ const S=require('./surf.js');
     console.log(`${ok?'PASS':'FAIL'} sheet ${k}: area ${area.toFixed(5)} vs paper ${paper.toFixed(5)}; rim on walls ${onWalls}; rim points ${inner.length}, without a neighbour ${lonely}`);
   }
 }
+// The page must ask for this exact version of the scripts (python3 stamp.py).
+{
+  const fs=require('fs'),h=require('crypto').createHash('sha1');
+  for(const n of ['geom.js','surf.js','viewer.js'])h.update(fs.readFileSync(__dirname+'/'+n));
+  const v=h.digest('hex').slice(0,8), tags=fs.readFileSync(__dirname+'/index.html','utf8').split('.js?v='+v+'"').length-1;
+  if(tags!==3){failed++;console.log('FAIL script versions are stale: run python3 stamp.py');}
+}
 console.log(failed?failed+' FAILED':'all passed');process.exit(failed?1:0);

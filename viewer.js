@@ -161,9 +161,9 @@ function render(){
   pane(0,h-top,w,top,R,baseScale(),PERSP);
   const fit=baseScale()/zoom;
   pane(0,qh,qw,h-top-qh,VIEWS.top,fit,0);
-  pane(qw,qh,w-qw,h-top-qh,VIEWS.diagonal,fit,PERSP);
+  pane(qw,qh,w-qw,h-top-qh,VIEWS.right,fit,0);
   pane(0,0,qw,qh,VIEWS.front,fit,0);
-  pane(qw,0,w-qw,qh,VIEWS.right,fit,0);
+  pane(qw,0,w-qw,qh,VIEWS.diagonal,fit,PERSP);
 }
 // Draws the block into one rectangle of the canvas (origin bottom left), seen through rotation M.
 function pane(x,y,w,h,M,scale,persp){
