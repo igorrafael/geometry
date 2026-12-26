@@ -81,7 +81,7 @@ let R; // view rotation, row-major
 const MAIN=0.55, PERSP=0.18; // share of the height for the top pane; strength of perspective
 const unitRow=a=>a.map(x=>x/Math.hypot(...a));
 const VIEWS={top:[1,0,0,0,1,0,0,0,1],front:[1,0,0,0,0,1,0,-1,0],right:[0,1,0,0,0,1,1,0,0],
-  diagonal:[...unitRow([1,1,0]),...unitRow([-1,1,2]),...unitRow([1,-1,1])]};
+  diagonal:[...unitRow([-1,1,0]),...unitRow([-1,-1,2]),...unitRow([1,1,1])]}; // seen from +X +Y +Z
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
 function resetView(){R=mm(rot('x',0.45),mm(rot('y',-0.6),rot('x',-Math.PI/2)));zoom=1;draw();}
