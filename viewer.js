@@ -16,7 +16,9 @@ for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s
 gl.linkProgram(prog);gl.useProgram(prog);
 const loc={};for(const a of ['p','c','g','n','col']){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a]);}
 for(const u of ['R','ex','scale','aspect','edge','persp'])loc[u]=gl.getUniformLocation(prog,u);
-const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer();
+const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer(), axisBuf=gl.createBuffer();
+// X red, Y green, Z blue: one line each from the middle of the block.
+const AXES=[[[1,0,0],[0.9,0.16,0.16]],[[0,1,0],[0.13,0.66,0.2]],[[0,0,1],[0.14,0.39,0.95]]];
 let nTri=0,nLine=0;
 
 const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c']];
@@ -156,6 +158,10 @@ function render(){
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
   gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
   gl.uniform1f(loc.ex,val('explode'));
+  // Long enough to reach past the block, and the same in every view.
+  const reach=0.92*zoom/baseScale(),axes=[];
+  for(const [dir,col] of AXES)for(const end of [0,reach])axes.push(...dir.map(x=>x*end),0,0,0,0,0,0,0,0,1,...col);
+  gl.bindBuffer(gl.ARRAY_BUFFER,axisBuf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(axes),gl.DYNAMIC_DRAW);
   // Top pane: the view you control. Below it, four fixed views of the same block.
   const top=Math.round(h*MAIN), qw=w>>1, qh=(h-top)>>1;
   pane(0,h-top,w,top,R,baseScale(),PERSP);
@@ -172,6 +178,8 @@ function pane(x,y,w,h,M,scale,persp){
   gl.uniform1f(loc.scale,scale);gl.uniform1f(loc.aspect,w/h);gl.uniform1f(loc.persp,persp);
   if(nTri){bind(triBuf);gl.uniform1f(loc.edge,0);gl.drawArrays(gl.TRIANGLES,0,nTri);}
   if(nLine){bind(lineBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,nLine);}
+  // Axes are drawn over everything, so they stay visible through the block.
+  gl.disable(gl.DEPTH_TEST);bind(axisBuf);gl.uniform1f(loc.edge,1);gl.drawArrays(gl.LINES,0,6);gl.enable(gl.DEPTH_TEST);
 }
 
 // The solid cell under a screen point: cast a ray and clip it by each cell's face planes.
