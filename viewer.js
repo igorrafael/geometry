@@ -45,6 +45,8 @@ function labels(){
 }
 
 function rebuild(){
+  // Tilings with flat levels are always sliced from the top, whichever way they are turned.
+  if(base.levels)sliceDir=[0,0,1];
   const n=Math.ceil(val('count')/100*all.length);
   let ext=0;for(const c of all)ext=Math.max(ext,dot(c.p,sliceDir));
   const cut=val('slice')?ext-val('slice')*(2*ext+0.01):Infinity;
@@ -182,9 +184,12 @@ function choose(id,mode=0){
   }));
   unit=Geom.shortestEdge(base);lit=null;
   $('outlinebox').hidden=!T.shell;
+  // a new pattern starts unsliced
+  $('slice').value=0;lastSlice=0;sliceDir=[0,0,1];
   if(T.shell){$('size').value=0.6;$('explode').value=0.3;}
-  else if(+$('size').value===0.6&&wasSplit){$('size').value=2.2;$('explode').value=0.12;}
-  wasSplit=!!T.shell;$('count').value=100;
+  else if(T.levels){$('size').value=2.2;$('explode').value=0.06;}
+  else if(wasSplit){$('size').value=2.2;$('explode').value=0.12;}
+  wasSplit=!!(T.shell||T.levels);$('count').value=100;
   fill();save();
 }
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play build';}}

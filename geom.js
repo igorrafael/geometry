@@ -161,6 +161,17 @@ const TILINGS=[
     const shell=[...axisPts(2)];for(const x of signs)for(const y of signs)for(const z of signs)shell.push([x,y,z]);
     return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells,shell};
   }},
+ {id:'halves',levels:true,cut:{n:[1,0,0],off:.1},name:'Halved rhombic dodecahedra',types:['Upper half','Lower half'],
+  note:'Each rhombic dodecahedron cut across the middle into two mirror-image halves. The square cuts line up into flat levels that run through the whole block. Drag Slice open to take the block down level by level.',
+  make:()=>{
+    const half=s=>{
+      const v=[[2,0,0],[-2,0,0],[0,2,0],[0,-2,0],[0,0,2*s]];
+      for(const x of signs)for(const y of signs)v.push([x,y,s]);
+      const c=mul(v.reduce(add,[0,0,0]),1/v.length);
+      return {...cell(v.map(p=>sub(p,c)),c,s>0?0:1),home:[0,0,0]};
+    };
+    return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells:[half(1),half(-1)]};
+  }},
  {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
@@ -194,12 +205,13 @@ function patch(T,R){
     const t=add(add(mul(a,i),mul(b,j)),mul(c,k));
     for(const q of T.cells){
       const p=sub(add(q.at,t),mid), g=q.home&&sub(add(q.home,t),mid), r=Math.hypot(...(g||p));
-      if(r<=R)out.push({q,p,g,r});
+      if(T.levels?Math.hypot(g[0],g[1])<=R&&Math.abs(g[2])<=R*.8:r<=R)out.push({q,p,g,r});
     }
   }
   const around=(x,y)=>x.r-y.r||x.p[2]-y.p[2]||Math.atan2(x.p[1],x.p[0])-Math.atan2(y.p[1],y.p[0]);
   const whole=(x,y)=>x.r-y.r||x.g[2]-y.g[2]||x.g[1]-y.g[1]||x.g[0]-y.g[0];
-  return out.sort(T.cells[0].home?whole:around);
+  const floors=(x,y)=>x.p[2]-y.p[2]||Math.hypot(x.g[0],x.g[1])-Math.hypot(y.g[0],y.g[1])||Math.atan2(x.g[1],x.g[0])-Math.atan2(y.g[1],y.g[0]);
+  return out.sort(T.levels?floors:T.cells[0].home?whole:around);
 }
 // Stretch a whole tiling by factor s along T.axis, keeping volumes the same. A linear map of a
 // space-filling tiling still fills space face to face, so every setting is a valid tiling.
