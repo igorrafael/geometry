@@ -146,6 +146,21 @@ const TILINGS=[
     }
     return {basis:[[2,0,0],[0,2,0],[0,0,2]],cells};
   }},
+ {id:'split',cut:{n:[0,0,1],off:.02},name:'24 disphenoids in a rhombic dodecahedron',types:['Disphenoid (one half of a rhombus)','Disphenoid (other half)'],
+  note:'Join the centre of a rhombic dodecahedron to its 12 faces, then cut each flat pyramid along the short diagonal of its rhombus. At 100% proportions, the 24 pieces are all the same disphenoid. Drag Build up to assemble one, or Block size to add more dodecahedra.',
+  make:()=>{
+    const cells=[];
+    // One rhombic face for each pair of axes (i, j) and pair of signs.
+    for(const [i,j] of [[0,1],[1,2],[2,0]])for(const si of signs)for(const sj of signs){
+      const k=3-i-j, P=(a,b,c)=>{const p=[0,0,0];p[i]=a*si;p[j]=b*sj;p[k]=c;return p;};
+      [P(2,0,0),P(0,2,0)].forEach((apex,half)=>{
+        const v=[[0,0,0],apex,P(1,1,1),P(1,1,-1)], c=mul(v.reduce(add,[0,0,0]),.25);
+        cells.push({...cell(v.map(p=>sub(p,c)),c,half,cells.length%24>>1&3),home:[0,0,0]});
+      });
+    }
+    const shell=[...axisPts(2)];for(const x of signs)for(const y of signs)for(const z of signs)shell.push([x,y,z]);
+    return {basis:[[2,2,0],[2,0,2],[0,2,2]],cells,shell};
+  }},
  {id:'weaire',axis:[1,1,1],cut:{n:[0,0,1],off:0.02},name:'Weaire-Phelan foam',types:['Dodecahedron','Tetrakaidecahedron'],
   note:'Two equal-volume shapes that beat Kelvin\'s foam on surface area. Shown with flat faces; the true foam\'s faces curve slightly.',
   make:weairePhelan},
@@ -162,25 +177,29 @@ function build(id,mode=0){
     const mid=mul(k.v.reduce(add,[0,0,0]),1/k.v.length);
     const v=k.v.map(p=>mul(sub(p,mid),s));
     const at=mul(add(k.at,mid),s); // vertices are relative to `at`
-    return {...k,v,at,...hull(v)};
+    return {...k,v,at,...(k.home?{home:mul(k.home,s)}:{}),...hull(v)};
   });
-  return {...t,basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
+  const shell=raw.shell&&raw.shell.map(v=>mul(v,s));
+  return {...t,shell:shell&&{v:shell,...hull(shell)},basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
 }
 
 // All cells whose centre lies within radius R of the middle, nearest first.
 function patch(T,R){
   const [a,b,c]=T.basis, det=dot(a,cross(b,c));
   const inv=[cross(b,c),cross(c,a),cross(a,b)].map(v=>mul(v,1/det));
-  const mid=T.cells[0].at, reach=inv.map(v=>Math.ceil((R+4)*Math.hypot(...v)));
+  // Pieces of a larger solid (home) are chosen and ordered one whole solid at a time.
+  const mid=T.cells[0].home||T.cells[0].at, reach=inv.map(v=>Math.ceil((R+4)*Math.hypot(...v)));
   const out=[];
   for(let i=-reach[0];i<=reach[0];i++)for(let j=-reach[1];j<=reach[1];j++)for(let k=-reach[2];k<=reach[2];k++){
     const t=add(add(mul(a,i),mul(b,j)),mul(c,k));
     for(const q of T.cells){
-      const p=sub(add(q.at,t),mid), r=Math.hypot(...p);
-      if(r<=R)out.push({q,p,r});
+      const p=sub(add(q.at,t),mid), g=q.home&&sub(add(q.home,t),mid), r=Math.hypot(...(g||p));
+      if(r<=R)out.push({q,p,g,r});
     }
   }
-  return out.sort((x,y)=>x.r-y.r||x.p[2]-y.p[2]||Math.atan2(x.p[1],x.p[0])-Math.atan2(y.p[1],y.p[0]));
+  const around=(x,y)=>x.r-y.r||x.p[2]-y.p[2]||Math.atan2(x.p[1],x.p[0])-Math.atan2(y.p[1],y.p[0]);
+  const whole=(x,y)=>x.r-y.r||x.g[2]-y.g[2]||x.g[1]-y.g[1]||x.g[0]-y.g[0];
+  return out.sort(T.cells[0].home?whole:around);
 }
 // Stretch a whole tiling by factor s along T.axis, keeping volumes the same. A linear map of a
 // space-filling tiling still fills space face to face, so every setting is a valid tiling.
@@ -190,7 +209,8 @@ function stretcher(T,s){
 }
 function stretch(T,s){
   const M=stretcher(T,s);
-  return {...T,basis:T.basis.map(M),cells:T.cells.map(c=>{const v=c.v.map(M);return {...c,v,at:M(c.at),...hull(v)};})};
+  const sv=T.shell&&T.shell.v.map(M);
+  return {...T,shell:sv&&{v:sv,...hull(sv)},basis:T.basis.map(M),cells:T.cells.map(c=>{const v=c.v.map(M);return {...c,v,at:M(c.at),...(c.home?{home:M(c.home)}:{}),...hull(v)};})};
 }
 
 // Flat cross-section: polygons where the plane n.x = off cuts the tiling, in plane coordinates.

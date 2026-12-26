@@ -2,8 +2,8 @@
 const $=id=>document.getElementById(id), canvas=$('c');
 const gl=canvas.getContext('webgl',{antialias:true,preserveDrawingBuffer:true});
 if(!gl){$('err').style.display='block';return;}
-const VS=`attribute vec3 p,c,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge;varying vec3 vc;
-void main(){vec3 q=R*(c*(1.0+ex)+p);vec3 nn=R*n;
+const VS=`attribute vec3 p,c,g,n,col;uniform mat3 R;uniform float ex,scale,aspect,edge;varying vec3 vc;
+void main(){vec3 q=R*(c*(1.0+ex)-g*ex*0.5+p);vec3 nn=R*n;
  float light=0.42+0.5*max(dot(nn,normalize(vec3(-0.4,0.6,0.7))),0.0)+0.12*max(nn.z,0.0);
  vc=col*mix(light,1.0,edge);
  float w=1.0-q.z*scale*0.18; vec2 xy=q.xy*scale;
@@ -13,17 +13,18 @@ const FS=`precision mediump float;varying vec3 vc;void main(){gl_FragColor=vec4(
 const prog=gl.createProgram();
 for(const [type,src] of [[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]]){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);gl.attachShader(prog,s);}
 gl.linkProgram(prog);gl.useProgram(prog);
-const loc={};for(const a of ['p','c','n','col']){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a]);}
+const loc={};for(const a of ['p','c','g','n','col']){loc[a]=gl.getAttribLocation(prog,a);gl.enableVertexAttribArray(loc[a]);}
 for(const u of ['R','ex','scale','aspect','edge'])loc[u]=gl.getUniformLocation(prog,u);
 const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer();
 let nTri=0,nLine=0;
 
 const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c']];
+const ZERO=[0,0,0], SHELL=[0.91,0.2,0.55];
 const LIT=[0.91,0.2,0.55];
 const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);
 const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 
-let unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
+let wasSplit=false,unit=1,info=[],lit=null,base,T,all=[],shown=[],modes=[],removed=new Set(),sliceDir=[0,0,1],yaw,pitch,zoom=1,spinning=false,timer=null;
 let R; // view rotation, row-major
 const rot=(ax,a)=>{const c=Math.cos(a),s=Math.sin(a);return ax==='x'?[1,0,0,0,c,-s,0,s,c]:ax==='y'?[c,0,s,0,1,0,-s,0,c]:[c,-s,0,s,c,0,0,0,1];};
 const mm=(a,b)=>[0,1,2,3,4,5,6,7,8].map(i=>{const r=i/3|0,k=i%3;return a[r*3]*b[k]+a[r*3+1]*b[3+k]+a[r*3+2]*b[6+k];});
@@ -31,6 +32,8 @@ function resetView(){R=mm(rot('x',0.45),mm(rot('y',-0.6),rot('x',-Math.PI/2)));z
 
 const val=id=>+$(id).value;
 // The slider is logarithmic, so squashing and stretching get equal room.
+// Whole dodecahedra are far bigger than single cells, so the block size reaches further for them.
+const radius=()=>val('size')*(base&&base.shell?1.7:1);
 const ratio=()=>Math.pow(3,val('stretch'));
 function labels(){
   const set=(id,t)=>$(id).parentNode.querySelector('output').textContent=t;
@@ -55,22 +58,32 @@ function rebuild(){
       shown.push(c);
       k.faces.forEach((f,fi)=>{const nn=k.planes[fi];
         const paint=lit&&lit.type===k.type&&info[c.k].keys[fi]===lit.key?LIT:col;
-        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,nn[0],nn[1],nn[2],...paint);});
+        for(let j=1;j+1<f.length;j++)for(const v of [f[0],f[j],f[j+1]])tri.push(...k.v[v],...c.p,...(c.g||ZERO),nn[0],nn[1],nn[2],...paint);});
     }
     const lc=mode==='solid'?dark:col;
     for(const f of k.faces)for(let j=0;j<f.length;j++){
       const a=f[j],b=f[(j+1)%f.length];
-      if(a<b)for(const v of [a,b])line.push(...k.v[v],...c.p,0,0,1,...lc);
+      if(a<b)for(const v of [a,b])line.push(...k.v[v],...c.p,...(c.g||ZERO),0,0,1,...lc);
     }
   });
+  if(T.shell&&$('outline').checked){
+    const seen=new Set();
+    for(const c of all.slice(0,n)){
+      if(seen.has(c.g.join())||dot(c.g,sliceDir)>cut)continue;seen.add(c.g.join());
+      for(const f of T.shell.faces)for(let j=0;j<f.length;j++){
+        const a=f[j],b=f[(j+1)%f.length];
+        if(a<b)for(const v of [a,b])line.push(...T.shell.v[v],...c.g,...c.g,0,0,1,...SHELL);
+      }
+    }
+  }
   for(const [buf,data] of [[triBuf,tri],[lineBuf,line]]){gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);}
-  nTri=tri.length/12;nLine=line.length/12;
+  nTri=tri.length/15;nLine=line.length/15;
   labels();draw();
 }
 
 // Zoom so the whole block fits, however far it is pulled apart.
-const baseScale=()=>zoom*0.82/((val('size')+0.3)*(1+val('explode'))*Math.max(Math.pow(ratio(),2/3),Math.pow(ratio(),-1/3))+0.55);
-function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);['p','c','n','col'].forEach((a,i)=>gl.vertexAttribPointer(loc[a],3,gl.FLOAT,false,48,i*12));}
+const baseScale=()=>zoom*0.82/((radius()+0.3)*(1+val('explode'))*Math.max(Math.pow(ratio(),2/3),Math.pow(ratio(),-1/3))+0.55);
+function bind(buf){gl.bindBuffer(gl.ARRAY_BUFFER,buf);['p','c','g','n','col'].forEach((a,i)=>gl.vertexAttribPointer(loc[a],3,gl.FLOAT,false,60,i*12));}
 let queued=false;
 function draw(){if(queued)return;queued=true;requestAnimationFrame(render);}
 function render(){
@@ -94,7 +107,7 @@ function pick(px,py){
   const o=at(0),a=at(1),dir=[a[0]-o[0],a[1]-o[1],a[2]-o[2]];
   let best=null,bt=-Infinity;const ex=1+val('explode');
   for(const c of shown){
-    const q=[o[0]-c.p[0]*ex,o[1]-c.p[1]*ex,o[2]-c.p[2]*ex];
+    const g=c.g||ZERO,q=[0,1,2].map(i=>o[i]-c.p[i]*ex+g[i]*(ex-1)*.5);
     let lo=-Infinity,hi=Infinity;
     for(const p of c.q.planes){
       const den=dot(p,dir),num=p[3]-dot(p,q);
@@ -144,10 +157,10 @@ function stats(){
   });
 }
 // Cells are chosen at normal proportions, so the same ones stay while the slider moves.
-function fill(){all=Geom.patch(base,val('size')).map(c=>({k:base.cells.indexOf(c.q),p0:c.p}));reshape();}
+function fill(){all=Geom.patch(base,radius()).map(c=>({k:base.cells.indexOf(c.q),p0:c.p,g0:c.g}));reshape();}
 function reshape(){
   const was=lit&&place(lit);const s=ratio(),M=Geom.stretcher(base,s);T=Geom.stretch(base,s);
-  for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);}
+  for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);c.g=c.g0&&M(c.g0);}
   info=T.cells.map(k=>Geom.describe(k,unit));
   if(was){const d=info[was.cell];lit={type:lit.type,key:d.keys[was.face]};}
   stats();rebuild();
@@ -168,6 +181,10 @@ function choose(id,mode=0){
     return wrap;
   }));
   unit=Geom.shortestEdge(base);lit=null;
+  $('outlinebox').hidden=!T.shell;
+  if(T.shell){$('size').value=0.6;$('explode').value=0.3;}
+  else if(+$('size').value===0.6&&wasSplit){$('size').value=2.2;$('explode').value=0.12;}
+  wasSplit=!!T.shell;$('count').value=100;
   fill();save();
 }
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play build';}}
@@ -186,6 +203,7 @@ for(const t of Geom.TILINGS){
   $('tiling').appendChild(el);
 }
 $('stretch').oninput=reshape;
+$('outline').onchange=rebuild;
 $('explode').oninput=()=>{labels();draw();};
 $('size').oninput=()=>{removed.clear();fill();};
 $('count').oninput=()=>{stop();rebuild();};
@@ -194,8 +212,8 @@ let lastSlice=0;
 $('slice').oninput=()=>{if(!lastSlice)sliceDir=[R[6],R[7],R[8]];lastSlice=val('slice');rebuild();};
 $('play').onclick=()=>{
   if(timer)return stop();
-  const total=all.length;let n=1;$('play').textContent='Pause';
-  timer=setInterval(()=>{n+=Math.max(1,total/150);$('count').value=Math.min(100,n/total*100);rebuild();if(n>=total)stop();},80);
+  const total=all.length;let n=1;const wait=total<=48?220:80;$('play').textContent='Pause';
+  timer=setInterval(()=>{n+=Math.max(1,total/150);$('count').value=Math.min(100,n/total*100);rebuild();if(n>=total)stop();},wait);
   $('count').value=1;rebuild();
 };
 function spin(){if(!spinning)return;R=mm(rot('y',0.006),R);draw();requestAnimationFrame(spin);}
