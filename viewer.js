@@ -111,8 +111,11 @@ function reshape(){
   for(const c of all){c.q=T.cells[c.k];c.p=M(c.p0);}
   rebuild();
 }
-function choose(id){
-  stop();base=T=Geom.build(id);removed.clear();$('stretch').value=0;modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
+function choose(id,mode=0){
+  stop();base=T=Geom.build(id,mode);removed.clear();if($('name').textContent!==T.name)$('stretch').value=0;
+  const modes2=Geom.TILINGS.find(t=>t.id===id).modes;
+  $('modebox').hidden=!modes2;
+  if(modes2){$('mode').replaceChildren(...modes2.map((m,i)=>new Option(m.label,i)));$('mode').value=mode;$('mode').onchange=e=>choose(id,+e.target.value);}modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
   for(const b of $('tiling').children)b.setAttribute('aria-pressed',b.dataset.id===id);
   $('types').replaceChildren(...T.types.map((name,i)=>{
     const k=T.cells.find(c=>c.type===i),sides={};k.faces.forEach(f=>sides[f.length]=(sides[f.length]||0)+1);

@@ -123,8 +123,12 @@ const TILINGS=[
     const q=v.map(p=>[-p[1],p[0],p[2]]);
     return {basis:[[2,0,0],[0,2,0],[1,1,2*R3]],cells:[cell(v,[0,0,0],0,0),cell(q,[1,0,R3],0,1)]};
   }},
- {id:'disphenoid',axis:[1,1,1],cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
-  note:'A tetrahedron that fills space by itself (the regular one cannot). At 100% all four faces are the same isosceles triangle. Change the proportions and it is still one tetrahedron shape, with its mirror image, but no longer a disphenoid.',
+ {id:'disphenoid',axis:[1,1,1],
+  // Other ways to stretch a pattern. Straight up, the cells whose two long edges are level stay disphenoids.
+  modes:[{label:'Along a diagonal (one shape)'},
+    {label:'Straight up (true disphenoids stay)',axis:[0,0,1],types:['True disphenoid','Second shape'],
+     typeOf:c=>c.v.some((a,i)=>c.v.slice(i+1).some(b=>Math.abs(a[2]-b[2])>1.9&&Math.abs(a[0]-b[0])<1e-9&&Math.abs(a[1]-b[1])<1e-9))?1:0}],cut:{n:[1,0,0],off:0.02},name:'Disphenoid tetrahedra',types:['Tetragonal disphenoid'],
+  note:'A tetrahedron that fills space by itself (the regular one cannot). At 100% all four faces are the same isosceles triangle. Stretched along a diagonal it stays one shape (with its mirror image) but is no longer a disphenoid. Stretched straight up, a third of the cells stay true disphenoids.',
   make:()=>{
     const cells=[],seen=new Set(),mod=x=>((x%2)+2)%2;
     for(let ax=0;ax<3;ax++){
@@ -148,8 +152,9 @@ const TILINGS=[
 ];
 
 // Build a tiling, scaled so the average cell volume is 1.
-function build(id){
-  const t=TILINGS.find(t=>t.id===id), raw=t.make();
+function build(id,mode=0){
+  const def=TILINGS.find(t=>t.id===id), t={...def,...(def.modes||[])[mode]}, raw=def.make();
+  if(t.typeOf)raw.cells=raw.cells.map(c=>({...c,type:t.typeOf(c)}));
   const [a,b,c]=raw.basis;
   const period=Math.abs(dot(a,cross(b,c)));
   const s=Math.cbrt(raw.cells.length/period);
