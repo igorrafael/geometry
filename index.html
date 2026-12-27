@@ -19,7 +19,9 @@ aside{width:310px;overflow-y:auto;background:var(--panel);border-left:1px solid 
 h1{font-size:16px;margin:0 0 10px}
 select,button{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px}
 button{cursor:pointer}
-#tiling{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 3px}
+#tiling summary{cursor:pointer;padding:6px 0;font-weight:600}
+#tiling summary span{color:var(--mut);font-weight:400;margin-left:4px}
 #tiling button{padding:4px;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:11px;line-height:1.25;text-align:center}
 #tiling button[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc)}
 #tiling svg{width:100%;height:auto;aspect-ratio:1;border-radius:4px;display:block}
@@ -59,7 +61,7 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
 #quad span:nth-child(odd){border-right:1px solid var(--line)}
 #quad span:nth-child(-n+2){border-bottom:1px solid var(--line)}
 #err{position:absolute;inset:20px;display:none}
-@media (max-width:700px){#tiling{display:flex;overflow-x:auto;padding:3px}#tiling button{flex:0 0 84px}body{flex-direction:column}#view{flex:none;height:66%}aside{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:700px){.tiles{display:flex;overflow-x:auto}#tiling button{flex:0 0 84px}body{flex-direction:column}#view{flex:none;height:66%}aside{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid var(--line)}}
 </style>
 </head>
 <body>
@@ -98,8 +100,8 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
   </div>
   <p class="hint">Drag the top view to turn; the four below stay fixed. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it, or from the top where a pattern has flat levels.</p>
 </aside>
-<script src="geom.js?v=037cf09a"></script>
-<script src="surf.js?v=037cf09a"></script>
-<script src="viewer.js?v=037cf09a"></script>
+<script src="geom.js?v=ba9f548a"></script>
+<script src="surf.js?v=ba9f548a"></script>
+<script src="viewer.js?v=ba9f548a"></script>
 </body>
 </html>

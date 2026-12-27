@@ -352,7 +352,7 @@ function reshape(){
 function choose(id){
   stop();base=T=Geom.build(id);removed.clear();resetStretch();$('diagonalbox').hidden=id!=='disphenoid';
   modes=T.types.map(()=>'solid');$('note').textContent=T.note;$('name').textContent=T.name;
-  for(const b of $('tiling').children)b.setAttribute('aria-pressed',b.dataset.id===id);
+  for(const b of $('tiling').querySelectorAll('button')){const on=b.dataset.id===id;b.setAttribute('aria-pressed',on);if(on)b.closest('details').open=true;}
   $('types').replaceChildren(...T.types.map((name,i)=>{
     const wrap=document.createElement('div');wrap.className='shape';wrap.id='stats'+i;
     const el=document.createElement('div');el.className='type';
@@ -401,11 +401,25 @@ function picture(id){
   }
   return `<svg viewBox="${-H} ${-H} ${2*H} ${2*H}" aria-hidden="true" stroke="#14161c" stroke-width="0.05" stroke-linejoin="round">${t.surface?polys.replace(/fill="[^"]*"/g,'fill="#dbe7f7"'):polys}${curve}</svg>`;
 }
-for(const t of Geom.TILINGS){
-  const el=document.createElement('button');el.type='button';el.dataset.id=t.id;
-  el.innerHTML=picture(t.id)+`<span>${t.name}</span>`;
-  el.onclick=()=>{history.replaceState(null,'','#'+t.id);choose(t.id);};
-  $('tiling').appendChild(el);
+// The tiles are kept in groups that fold away. A tiling missing from this list lands in the last group.
+const GROUPS=[
+  ['Two shapes together',['tetoct','quarter','cubocta','weaire']],
+  ['One shape alone',['truncoct','rhombic','trapezo','elongated','gyro','disphenoid']],
+  ['Cut into pieces',['split','halves','eighths','smyth']],
+  ['Filled with other shapes',['carved','dented','cornered','pyramids']],
+];
+const grouped=new Set(GROUPS.flatMap(g=>g[1]));
+GROUPS[GROUPS.length-1][1].push(...Geom.TILINGS.map(t=>t.id).filter(id=>!grouped.has(id)));
+for(const [title,ids] of GROUPS){
+  const group=document.createElement('details');
+  group.innerHTML=`<summary>${title} <span>${ids.length}</span></summary><div class="tiles"></div>`;
+  for(const t of ids.map(id=>Geom.TILINGS.find(t=>t.id===id))){
+    const el=document.createElement('button');el.type='button';el.dataset.id=t.id;
+    el.innerHTML=picture(t.id)+`<span>${t.name}</span>`;
+    el.onclick=()=>{history.replaceState(null,'','#'+t.id);choose(t.id);};
+    group.lastChild.appendChild(el);
+  }
+  $('tiling').appendChild(group);
 }
 for(const k of AXIS_IDS)$('stretch-'+k).oninput=reshape;
 // Show one leftover shape by itself, or bring everything back.

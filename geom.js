@@ -282,6 +282,30 @@ const TILINGS=[
     cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
+ {id:'pyramids',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra with hexagonal pyramids',types:['Leftover shape','Tetrahedron between truncated ones','Hexagonal pyramid','Regular tetrahedron under a triangle face'],
+  note:'Each hexagon of a truncated tetrahedron is the base of one pyramid reaching to its middle, in place of six tetrahedra. A regular tetrahedron still stands on each triangle face, and the pyramids do not touch it. The leftover is four thin three-sided cups, one over each of those tetrahedra, meeting only at the middle: 1 of the 23 regular tetrahedra of volume in a truncated one, √2/12 ≈ 0.118 when the edge is 1.',
+  make:()=>{
+    const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
+    const tr=[];
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    const cells=[];
+    [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid_,at],shade)=>{
+      const h=hull(solid_), v=[[0,0,0],...solid_], loops=[];
+      let n=0,m=0;
+      h.faces.forEach((f,fi)=>{
+        const P=f.map(i=>solid_[i]);
+        if(P.length===6){cells.push({...cell([...P,[0,0,0]],at,2,n++),home:at});return;}
+        const tip=sub(mul(P.reduce(add,[0,0,0]),1/3),mul(h.planes[fi].slice(0,3),Math.hypot(...sub(P[0],P[1]))*Math.sqrt(2/3)));
+        cells.push({...cell([...P,tip],at,3,m++),home:at});
+        // The cup left over: the walls from the middle outwards, and the tetrahedron's walls inwards.
+        const t=v.push(tip)-1;
+        f.forEach((a,i)=>{const b=f[(i+1)%3];loops.push([0,b+1,a+1],[t,a+1,b+1]);});
+      });
+      cells.push({...cell(v,at,0,shade),faces:loops,home:at});
+    });
+    cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
+  }},
  {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
   note:'The rectified cubic honeycomb: one cuboctahedron for each octahedron.',
   make:()=>{
