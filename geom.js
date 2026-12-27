@@ -258,11 +258,11 @@ const TILINGS=[
       const parts=pieces(DENT_F).sort((a,b)=>b.length-a.length), used=[...new Set(parts[0].flat())];
       // Turning inside out to make the mirrored one reverses the order round each face.
       const faces=parts[0].map(f=>{const g=f.map(i=>used.indexOf(i));return sign>0?g:g.reverse();});
-      cells.push({...cell(used.map(i=>mul(left[i],sign)),at,0,shade),faces,keep:true});
-      parts.slice(1).forEach((p,i)=>cells.push({...cell([...new Set(p.flat())].map(j=>mul(left[j],sign)),at,3,i),keep:true}));
-      dented(tr.map(p=>mul(p,sign))).forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
+      cells.push({...cell(used.map(i=>mul(left[i],sign)),at,0,shade),faces,home:at});
+      parts.slice(1).forEach((p,i)=>cells.push({...cell([...new Set(p.flat())].map(j=>mul(left[j],sign)),at,3,i),home:at}));
+      dented(tr.map(p=>mul(p,sign))).forEach((t,i)=>cells.push({...cell(t,at,2,i%4),home:at}));
     });
-    cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
+    cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
  {id:'cornered',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra with no overlaps',types:['Leftover shape','Tetrahedron between truncated ones','Regular tetrahedron on a hexagon edge','Regular tetrahedron under a triangle face','Cap tetrahedron'],
@@ -274,12 +274,12 @@ const TILINGS=[
     const cells=[];
     [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid,at],shade)=>{
       const c=cornered(solid);
-      cells.push({...cell(c.v,at,0,shade),faces:c.faces,keep:true});
-      c.sides.forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
-      c.corners.forEach((t,i)=>cells.push({...cell(t,at,3,i),keep:true}));
-      c.caps.forEach((t,i)=>cells.push({...cell(t,at,4,i%4),keep:true}));
+      cells.push({...cell(c.v,at,0,shade),faces:c.faces,home:at});
+      c.sides.forEach((t,i)=>cells.push({...cell(t,at,2,i%4),home:at}));
+      c.corners.forEach((t,i)=>cells.push({...cell(t,at,3,i),home:at}));
+      c.caps.forEach((t,i)=>cells.push({...cell(t,at,4,i%4),home:at}));
     });
-    cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
+    cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
  {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
