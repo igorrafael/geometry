@@ -126,18 +126,28 @@ function cornered(tr){
     const P=f.map(i=>tr[i]), tip=sub(mul(P.reduce(add,[0,0,0]),1/3),mul(h.planes[fi].slice(0,3),Math.hypot(...sub(P[0],P[1]))*Math.sqrt(2/3)));
     return [[...P,tip]];
   });
-  const sides=dented(tr).filter(t=>!corners.some(c=>overlap(c,t))), tets=[...corners,...sides];
+  const sides=dented(tr).filter(t=>!corners.some(c=>overlap(c,t)));
+  // Three caps round each of those: from its tip to one of its base edges and on to the middle of the
+  // hexagon across that edge.
+  const mids=h.faces.filter(f=>f.length===6).map(f=>({f,mid:mul(f.reduce((s,i)=>add(s,tr[i]),[0,0,0]),1/6)}));
+  const caps=corners.flatMap(([a,b,c,tip])=>[[a,b],[b,c],[c,a]].map(([p,q])=>{
+    const hex=mids.find(m=>[p,q].every(x=>m.f.some(i=>Math.hypot(...sub(tr[i],x))<1e-6)));
+    return [hex.mid,p,q,tip];
+  }));
+  const tets=[...corners,...sides,...caps];
   const v=[], id=p=>{let i=v.findIndex(q=>Math.hypot(...sub(p,q))<1e-6);if(i<0)i=v.push(p)-1;return i;};
   const onShell=f=>h.planes.some(q=>f.every(i=>Math.abs(dot(q,v[i])-q[3])<1e-6));
   const has=(f,g)=>f.every(i=>g.includes(i));
   const walls=tets.flatMap(t=>{const at=t.map(id);return hull(t).faces.map(f=>f.map(i=>at[i]));});
-  const faces=walls.filter(f=>!onShell(f)).map(f=>[...f].reverse());
+  // A wall shared by two tetrahedra is inside the filling, not a face of the leftover.
+  const faces=walls.filter(f=>!onShell(f)&&walls.filter(w=>has(f,w)).length===1).map(f=>[...f].reverse());
   for(const [fi,f] of h.faces.entries()){
     if(f.length!==6)continue;
     const mid=mul(f.reduce((s,i)=>add(s,tr[i]),[0,0,0]),1/6), m=id(mid);
     f.forEach((a,i)=>{const t=[m,id(tr[a]),id(tr[f[(i+1)%6]])];if(!walls.some(w=>has(t,w)))faces.push(t);});
   }
-  return {v,faces:joinFlat(v,faces),corners,sides};
+  const used=[...new Set(faces.flat())];
+  return {v:used.map(i=>v[i]),faces:joinFlat(v,faces).map(f=>f.map(i=>used.indexOf(i))),corners,sides,caps};
 }
 // Joins neighbouring faces that lie in one plane.
 function joinFlat(v,faces){
@@ -255,8 +265,8 @@ const TILINGS=[
     cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
- {id:'cornered',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra with no overlaps',types:['Leftover shape','Tetrahedron between truncated ones','Regular tetrahedron on a hexagon edge','Regular tetrahedron under a triangle face'],
-  note:'A regular tetrahedron stands inward on each of the four triangle faces of every truncated tetrahedron, and any other tetrahedron that would overlap one is left out. That keeps the 6 on the edges where two hexagons meet, and nothing overlaps. The leftover is one piece, 13 of the 23 regular tetrahedra of volume in a truncated one: 13√2/12 ≈ 1.532 when the edge is 1.',
+ {id:'cornered',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra with no overlaps',types:['Leftover shape','Tetrahedron between truncated ones','Regular tetrahedron on a hexagon edge','Regular tetrahedron under a triangle face','Cap tetrahedron'],
+  note:'A regular tetrahedron stands inward on each of the four triangle faces of every truncated tetrahedron, and any other hexagon tetrahedron that would overlap one is left out. That keeps the 6 on the edges where two hexagons meet. Three cap tetrahedra then sit round each of the four, one against each side, reaching to the middle of the neighbouring hexagon. Nothing overlaps, and the outside is completely covered. The hidden leftover is one piece, 5 of the 23 regular tetrahedra of volume in a truncated one: 5√2/12 ≈ 0.589 when the edge is 1.',
   make:()=>{
     const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
     const tr=[];
@@ -267,6 +277,7 @@ const TILINGS=[
       cells.push({...cell(c.v,at,0,shade),faces:c.faces,keep:true});
       c.sides.forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
       c.corners.forEach((t,i)=>cells.push({...cell(t,at,3,i),keep:true}));
+      c.caps.forEach((t,i)=>cells.push({...cell(t,at,4,i%4),keep:true}));
     });
     cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
