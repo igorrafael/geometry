@@ -17,10 +17,10 @@ for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3}
       const d=[x[0]-c.p[0],x[1]-c.p[1],x[2]-c.p[2]];
       if(G.contains(c.q,d)){
         // In the carved octahedra the four inner tetrahedra overlap on purpose, but never the leftover.
-        if(B.edge&&c.q.type===2)inner4++;else hits++;
+        if((B.id==='carved'||B.id==='dented')&&c.q.type===2)inner4++;else hits++;
       }
     }
-    if(B.edge){if(inner4){hits++;if(hits>1)hits=2;}inner4=0;}
+    if(B.id==='carved'||B.id==='dented'){if(inner4){hits++;if(hits>1)hits=2;}inner4=0;}
     if(hits===0)gaps++;if(hits>1)overlaps++;
   }
   // 2. Every face near the middle must be shared, corner for corner, by exactly two cells.
@@ -36,7 +36,7 @@ for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3}
   const [a,b,c]=T.basis;
   const unit=Math.abs(a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]));
   let sum=T.cells.reduce((s,k)=>s+k.vol,0);
-  if(B.edge){
+  if(B.id==='carved'||B.id==='dented'){
     // The hollowed solids take the unit's volume less the tetrahedra between them. Of one such solid, the
     // leftover is 3/11 (octahedron) or 351/1265 (truncated), and each inner tetrahedron 1/4 or 1/23.
     const vols=t=>T.cells.filter(k=>k.type===t).map(k=>k.vol), left=vols(0);

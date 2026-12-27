@@ -108,6 +108,56 @@ function pieces(faces){
   return Object.values(out);
 }
 
+// Do two tetrahedra share any volume? Convex solids are apart if some face direction or pair of edge
+// directions separates them.
+function overlap(p,q){
+  const edges=v=>v.flatMap((a,i)=>v.slice(i+1).map(b=>sub(b,a)));
+  const axes=[...hull(p).planes,...hull(q).planes].map(x=>x.slice(0,3));
+  for(const a of edges(p))for(const b of edges(q)){const n=cross(a,b);if(Math.hypot(...n)>1e-7)axes.push(norm(n));}
+  return !axes.some(n=>{const x=p.map(v=>dot(n,v)),y=q.map(v=>dot(n,v));return Math.max(...x)<Math.min(...y)+1e-7||Math.max(...y)<Math.min(...x)+1e-7;});
+}
+// A truncated tetrahedron with a regular tetrahedron built inward on each triangle face, keeping of the
+// hexagon tetrahedra only those that overlap none of these. The leftover's faces are what remains of the
+// surface, and the walls of the tetrahedra inside it, turned to face the other way.
+function cornered(tr){
+  const h=hull(tr);
+  const corners=h.faces.flatMap((f,fi)=>{
+    if(f.length!==3)return [];
+    const P=f.map(i=>tr[i]), tip=sub(mul(P.reduce(add,[0,0,0]),1/3),mul(h.planes[fi].slice(0,3),Math.hypot(...sub(P[0],P[1]))*Math.sqrt(2/3)));
+    return [[...P,tip]];
+  });
+  const sides=dented(tr).filter(t=>!corners.some(c=>overlap(c,t))), tets=[...corners,...sides];
+  const v=[], id=p=>{let i=v.findIndex(q=>Math.hypot(...sub(p,q))<1e-6);if(i<0)i=v.push(p)-1;return i;};
+  const onShell=f=>h.planes.some(q=>f.every(i=>Math.abs(dot(q,v[i])-q[3])<1e-6));
+  const has=(f,g)=>f.every(i=>g.includes(i));
+  const walls=tets.flatMap(t=>{const at=t.map(id);return hull(t).faces.map(f=>f.map(i=>at[i]));});
+  const faces=walls.filter(f=>!onShell(f)).map(f=>[...f].reverse());
+  for(const [fi,f] of h.faces.entries()){
+    if(f.length!==6)continue;
+    const mid=mul(f.reduce((s,i)=>add(s,tr[i]),[0,0,0]),1/6), m=id(mid);
+    f.forEach((a,i)=>{const t=[m,id(tr[a]),id(tr[f[(i+1)%6]])];if(!walls.some(w=>has(t,w)))faces.push(t);});
+  }
+  return {v,faces:joinFlat(v,faces),corners,sides};
+}
+// Joins neighbouring faces that lie in one plane.
+function joinFlat(v,faces){
+  const normal=f=>norm(cross(sub(v[f[1]],v[f[0]]),sub(v[f[2]],v[f[0]])));
+  const out=faces.map(f=>[...f]);
+  for(let again=true;again;){
+    again=false;
+    search:for(let i=0;i<out.length;i++)for(let j=i+1;j<out.length;j++){
+      const f=out[i], g=out[j], n=normal(f);
+      if(dot(n,normal(g))<1-1e-7||Math.abs(dot(n,sub(v[g[0]],v[f[0]])))>1e-6)continue;
+      const shared=f.map((a,k)=>[a,f[(k+1)%f.length]]).filter(([a,b])=>g.some((c,k)=>c===b&&g[(k+1)%g.length]===a));
+      if(shared.length!==1)continue;
+      const [a,b]=shared[0], from=(l,x)=>[...l.slice(l.indexOf(x)),...l.slice(0,l.indexOf(x))];
+      // Round f from b to a, then round g from a back to b.
+      out[i]=[...from(f,b),...from(g,a).slice(1,-1)];out.splice(j,1);again=true;break search;
+    }
+  }
+  return out;
+}
+
 // `cut` is the plane of the flat cross-section shown in the selector.
 // A tiling = lattice basis + list of cells {v: vertices, at: position in the unit, type, shade}.
 const cell=(v,at,type,shade=0)=>({v,at,type,shade});
@@ -201,6 +251,22 @@ const TILINGS=[
       cells.push({...cell(used.map(i=>mul(left[i],sign)),at,0,shade),faces,keep:true});
       parts.slice(1).forEach((p,i)=>cells.push({...cell([...new Set(p.flat())].map(j=>mul(left[j],sign)),at,3,i),keep:true}));
       dented(tr.map(p=>mul(p,sign))).forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
+    });
+    cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
+  }},
+ {id:'cornered',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra with no overlaps',types:['Leftover shape','Tetrahedron between truncated ones','Regular tetrahedron on a hexagon edge','Regular tetrahedron under a triangle face'],
+  note:'A regular tetrahedron stands inward on each of the four triangle faces of every truncated tetrahedron, and any other tetrahedron that would overlap one is left out. That keeps the 6 on the edges where two hexagons meet, and nothing overlaps. The leftover is one piece, 13 of the 23 regular tetrahedra of volume in a truncated one: 13√2/12 ≈ 1.532 when the edge is 1.',
+  make:()=>{
+    const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
+    const tr=[];
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    const cells=[];
+    [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid,at],shade)=>{
+      const c=cornered(solid);
+      cells.push({...cell(c.v,at,0,shade),faces:c.faces,keep:true});
+      c.sides.forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
+      c.corners.forEach((t,i)=>cells.push({...cell(t,at,3,i),keep:true}));
     });
     cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
