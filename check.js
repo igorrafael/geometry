@@ -38,11 +38,13 @@ for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3}
   let sum=T.cells.reduce((s,k)=>s+k.vol,0);
   if(B.edge){
     // The hollowed solids take the unit's volume less the tetrahedra between them. Of one such solid, the
-    // leftover is 3/11 (octahedron) or 2897/8855 (truncated), and each inner tetrahedron 1/4 or 1/23.
+    // leftover is 3/11 (octahedron) or 351/1265 (truncated), and each inner tetrahedron 1/4 or 1/23.
     const vols=t=>T.cells.filter(k=>k.type===t).map(k=>k.vol), left=vols(0);
     const solid=(unit-vols(1).reduce((a,b)=>a+b))/left.length;
-    const [share,tet]=B.id==='carved'?[3/11,1/4]:[2897/8855,1/23];
-    sum=left.every(v=>Math.abs(v-solid*share)<1e-5)&&vols(2).every(v=>Math.abs(v-solid*tet)<1e-6)?unit:0;
+    const [share,tet]=B.id==='carved'?[3/11,1/4]:[351/1265,1/23];
+    // The flat tetrahedron under each triangle face of a truncated one is 2/7 of a regular one.
+    const flat=B.id==='dented'?vols(3).every(v=>Math.abs(v-solid*2/7/23)<1e-6):true;
+    sum=flat&&left.every(v=>Math.abs(v-solid*share)<1e-5)&&vols(2).every(v=>Math.abs(v-solid*tet)<1e-6)?unit:0;
   }
   const ok=!gaps&&!overlaps&&!bad&&inner>0&&Math.abs(sum-unit)<1e-4;
   if(!ok)failed++;

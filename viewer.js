@@ -88,7 +88,7 @@ const triBuf=gl.createBuffer(), lineBuf=gl.createBuffer(), axisBuf=gl.createBuff
 const AXES=[[[1,0,0],[0.9,0.16,0.16]],[[0,1,0],[0.13,0.66,0.2]],[[0,0,1],[0.14,0.39,0.95]]];
 let nTri=0,nLine=0,runs=[]; // runs: which stretch of triangles uses which shader
 
-const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c'],['#2a9d5c','#4db87c','#1f8049','#73c99a']];
+const PALETTE=[['#3b82d6','#5a9ae0','#2c6ab8','#74abe8'],['#f0a030','#f4b857','#d68715','#f7c87c'],['#2a9d5c','#4db87c','#1f8049','#73c99a'],['#8b5cd6','#a27ce0','#7445c0','#b99bea']];
 const ZERO=[0,0,0], SHELL=[0.91,0.2,0.55];
 // The three sheets of the paper: computed once, on first use.
 const SHEETS={
