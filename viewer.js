@@ -404,7 +404,7 @@ function picture(id){
 // The tiles are kept in groups that fold away. A tiling missing from this list lands in the last group.
 const GROUPS=[
   ['Two shapes together',['tetoct','quarter','cubocta','weaire']],
-  ['One shape alone',['truncoct','rhombic','trapezo','elongated','gyro','disphenoid']],
+  ['One shape alone',['truncoct','bitrunc','rhombic','trapezo','elongated','gyro','disphenoid']],
   ['Cut into pieces',['split','halves','eighths','smyth']],
   ['Filled with other shapes',['carved','dented','cornered','pyramids','spokes']],
 ];
