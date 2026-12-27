@@ -323,6 +323,39 @@ const TILINGS=[
     cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
+ {id:'offset',cut:{n:[0,0,1],off:0.55},name:'Offset tetrahedra across the hexagons',start:{show:['hide','solid','hide'],size:1,explode:0},
+  types:['Middle of a hexagonal bipyramid','Offset tetrahedron','Triangular bipyramid'],
+  note:'The two pyramids on either side of a hexagon make one bipyramid. Its sides leave the hexagon (pink) at 35.3° above and 35.3° below, together 70.5°: the angle between two faces of a regular tetrahedron. So a regular tetrahedron with the same edge fits there, six to a hexagon, straddling it. Two from neighbouring hexagons share a face, and together they make a second, offset set of tetrahedra that fills exactly half of space, with faces tilted 35.3° from the flat planes of the first grid. Block size at its smallest shows one hexagon. The other two shapes start hidden: they fill the other half.',
+  make:()=>{
+    const tr=[], mean=v=>mul(v.reduce(add,[0,0,0]),1/v.length);
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    const edge=2*Math.SQRT2, cells=[], h=hull(tr);
+    h.faces.forEach((f,fi)=>{
+      if(f.length!==6)return;
+      const P=f.map(i=>tr[i]), H=mean(P), ends=[[0,0,0],mul(H,2)];
+      // Corners: the two tips, the hexagon, then a pair of points above and below each edge.
+      const v=[...ends,...P], faces=[];
+      P.forEach((p,i)=>{
+        const q=P[(i+1)%6], m=mean([p,q]);
+        const [up,down]=ends.map(e=>add(m,mul(norm(sub(e,m)),edge*Math.sqrt(3)/2)));
+        cells.push({...cell([p,q,up,down],[0,0,0],1,i%4),mark:[[0,1]],home:H});
+        const a=2+i, b=2+(i+1)%6, u=v.push(up)-1, d=v.push(down)-1;
+        faces.push([0,b,u,a],[1,a,d,b],[a,u,d],[b,d,u]);
+      });
+      // Wind every face so that it is seen counter-clockwise from outside.
+      const flip=solid(v,faces).vol<0;
+      cells.push({...cell(v,[0,0,0],0,0),faces:flip?faces.map(x=>[...x].reverse()):faces,mark:P.map((_,i)=>[2+i,2+(i+1)%6]),home:H});
+    });
+    for(const [solid_,at] of [[tetPts(1),[2,2,2]],[tetPts(-1),[0,0,4]]]){
+      const t=hull(solid_);
+      t.faces.forEach((f,fi)=>{
+        const P=f.map(i=>add(solid_[i],at)), F=mean(P), n=t.planes[fi].slice(0,3);
+        // The other tip is the middle of the truncated tetrahedron across this face.
+        cells.push({...cell([...P,at,add(F,mul(n,edge*5*Math.sqrt(6)/12))],[0,0,0],2,fi),home:F});
+      });
+    }
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge};
+  }},
  {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
   note:'The rectified cubic honeycomb: one cuboctahedron for each octahedron.',
   make:()=>{

@@ -205,6 +205,8 @@ function rebuild(){
       const a=f[j],b=f[(j+1)%f.length];
       if(a<b)for(const v of [a,b])line.push(...k.v[v],...c.p,...(c.g||ZERO),0,0,1,...lc);
     }
+    // Edges of another grid to point out, in pink.
+    for(const e of k.mark||[])for(const v of e)line.push(...k.v[v],...c.p,...(c.g||ZERO),0,0,1,...SHELL);
   });
   if(T.shell&&$('outline').checked){
     const seen=new Set();
@@ -376,6 +378,10 @@ function choose(id){
   else if(T.levels){$('size').value=2.2;$('explode').value=0.06;}
   else if(wasSplit){$('size').value=2.2;$('explode').value=0.12;}
   wasSplit=!!(T.shell||T.levels||T.surface);$('count').value=100;
+  if(T.start){
+    modes=[...T.start.show];$('types').querySelectorAll('select').forEach((s,i)=>s.value=modes[i]);
+    $('size').value=T.start.size;$('explode').value=T.start.explode;wasSplit=true;
+  }
   fill();sheetInfo();save();
 }
 function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play build';}}
@@ -406,7 +412,7 @@ const GROUPS=[
   ['Two shapes together',['tetoct','quarter','cubocta','weaire']],
   ['One shape alone',['truncoct','rhombic','trapezo','elongated','gyro','disphenoid']],
   ['Cut into pieces',['split','halves','eighths','smyth']],
-  ['Filled with other shapes',['carved','dented','cornered','pyramids','spokes']],
+  ['Filled with other shapes',['carved','dented','cornered','pyramids','spokes','offset']],
 ];
 const grouped=new Set(GROUPS.flatMap(g=>g[1]));
 GROUPS[GROUPS.length-1][1].push(...Geom.TILINGS.map(t=>t.id).filter(id=>!grouped.has(id)));
