@@ -76,20 +76,28 @@ function leftover(){
   return {v,faces};
 }
 
-// The same idea for a truncated tetrahedron: a regular tetrahedron built inward on each of its four
-// triangles. These four do not overlap, and what is left is one dented piece.
+// The same idea for a truncated tetrahedron: each hexagon is cut into six triangles, and a regular
+// tetrahedron is built inward on every one. A triangle on an edge between two hexagons shares its
+// tetrahedron with the triangle across that edge, so there are 18 tetrahedra; twelve of them overlap.
 function dented(tr){
-  const h=hull(tr), v=[...tr], faces=[], tets=[];
+  const h=hull(tr), tets=[], seen=new Set();
   for(const [fi,f] of h.faces.entries()){
-    if(f.length!==3){faces.push(f);continue;}
-    const P=f.map(i=>tr[i]), edge=Math.hypot(...sub(P[0],P[1]));
-    const tip=sub(mul(P.reduce(add,[0,0,0]),1/3),mul(h.planes[fi].slice(0,3),edge*Math.sqrt(2/3)));
-    const t=v.push(tip)-1;
-    f.forEach((a,i)=>faces.push([a,f[(i+1)%3],t]));
-    tets.push([...P,tip]);
+    if(f.length!==6)continue;
+    const P=f.map(i=>tr[i]), mid=mul(P.reduce(add,[0,0,0]),1/6), n=h.planes[fi].slice(0,3);
+    for(let i=0;i<6;i++){
+      const base=[mid,P[i],P[(i+1)%6]], edge=Math.hypot(...sub(P[i],mid));
+      const tip=sub(mul(base.reduce(add,[0,0,0]),1/3),mul(n,edge*Math.sqrt(2/3)));
+      const v=[...base,tip], key=v.map(p=>p.map(x=>Math.round(x*1e4)||0).join()).sort().join('|');
+      if(!seen.has(key)){seen.add(key);tets.push(v);}
+    }
   }
-  return {v,faces,tets};
+  return tets;
 }
+// What is left of the truncated tetrahedron with corners (3,1,1) and so on: one big piece and four small
+// tetrahedra touching it at their corners. Worked out once by cutting it along every face of the 18
+// tetrahedra; corners are whole numbers over 4620.
+const DENT_V=[[-4620,-4620,13860],[-5940,-5940,5940],[-13860,-4620,4620],[-1540,-7700,1540],[-3780,-7140,2100],[-3465,-6930,3465],[-2100,-7140,3780],[-4620,-13860,4620],[-7140,-2100,3780],[-6930,-3465,3465],[-7140,-3780,2100],[-7700,-1540,1540],[-2100,-3780,7140],[-3465,-3465,6930],[-3780,-2100,7140],[-1540,-1540,7700],[-4620,4620,4620],[-2772,-2772,2772],[-4620,13860,-4620],[-3465,6930,-3465],[-3780,7140,-2100],[-2772,2772,-2772],[-2100,3780,-7140],[-1540,1540,-7700],[4620,-4620,4620],[13860,-4620,-4620],[4620,4620,-4620],[2772,-2772,-2772],[7140,-3780,-2100],[6930,-3465,-3465],[1540,-1540,-7700],[3780,-2100,-7140],[2772,2772,2772],[2100,7140,3780],[3465,6930,3465],[4620,13860,4620],[7700,1540,1540],[7140,3780,2100],[-4620,-4620,-4620],[4620,-4620,-13860],[3465,-3465,-6930],[2100,-3780,-7140],[7700,-1540,-1540],[7140,-2100,-3780],[13860,4620,4620],[6930,3465,3465],[7140,2100,3780],[3780,7140,2100],[1540,7700,1540],[-3780,2100,-7140],[-3465,3465,-6930],[-4620,4620,-13860],[-1540,7700,-1540],[-2100,7140,-3780],[4620,-13860,-4620],[5940,-5940,-5940],[3780,-7140,-2100],[3465,-6930,-3465],[2100,-7140,-3780],[1540,-7700,-1540],[-7700,1540,-1540],[-7140,3780,-2100],[-13860,4620,-4620],[4620,4620,13860],[-6930,3465,-3465],[-7140,2100,-3780],[3780,2100,7140],[3465,3465,6930],[2100,3780,7140],[1540,1540,7700],[-5940,5940,-5940],[5940,5940,5940]];
+const DENT_F=[[0,1,2],[3,4,5,6],[0,7,1],[8,9,10,11],[1,7,2],[12,13,14,15],[2,7,0],[0,16,17,14,13],[3,6,17],[16,18,19,20,21],[21,22,23],[0,24,16],[24,25,26],[16,26,18],[8,11,17],[0,13,12,17,24],[24,27,28,29,25],[27,30,31],[2,9,8,17,16],[3,17,4],[16,32,33,34,35],[32,36,37],[2,38,17,10,9],[14,17,15],[27,38,39,40,41],[42,27,43],[2,16,38],[26,39,38],[16,35,26],[10,17,11],[5,7,24,17,6],[24,44,45,46,32],[32,47,48],[4,17,38,7,5],[12,15,17],[21,49,50,51,38],[21,52,53],[7,38,24],[24,26,44],[26,38,51],[39,54,55],[42,43,29,28],[25,54,39],[25,55,54],[30,41,40,31],[25,39,55],[56,57,58,59],[25,29,43,27,26],[27,56,59],[18,26,21,53,19],[21,60,61],[24,38,54],[16,62,38],[16,24,63],[27,58,57,54,38],[42,28,27],[21,38,62,64,65],[20,52,21],[24,54,57,56,27],[27,41,30],[24,32,66,67,63],[33,32,48],[27,59,58],[26,27,31,40,39],[26,35,34,47,32],[32,68,69],[18,51,62],[51,70,62],[19,53,52,20],[18,62,70],[22,50,49,23],[18,70,51],[61,60,65,64],[16,21,61,64,62],[21,23,49],[32,46,36],[16,63,67,68,32],[21,65,60],[21,26,51,50,22],[26,32,37,45,44],[32,69,66],[35,71,63],[36,46,45,37],[35,63,44],[44,63,71],[33,48,47,34],[35,44,71],[69,68,67,66]];
 
 // `cut` is the plane of the flat cross-section shown in the selector.
 // A tiling = lattice basis + list of cells {v: vertices, at: position in the unit, type, shade}.
@@ -170,17 +178,18 @@ const TILINGS=[
     for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells:[cell(tr,[0,0,0],0,0),cell(neg(tr),[2,2,6],0,1),cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1)]};
   }},
- {id:'dented',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra dented by tetrahedra',types:['Leftover shape','Tetrahedron between truncated ones','Tetrahedron inside a truncated one'],
-  note:'The truncated tetrahedra + tetrahedra pattern, with a regular tetrahedron built inward on each of the four triangles of every truncated one. They do not overlap and fill 4/23 of it. The leftover is one piece, the other 19/23: 4 hexagons and 12 triangles, volume 19√2/12 ≈ 2.239 when the edge is 1.',
+ {id:'dented',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra filled from their hexagons',types:['Leftover shape','Tetrahedron between truncated ones','Tetrahedron on a hexagon triangle'],
+  note:'The truncated tetrahedra + tetrahedra pattern, with every hexagon cut into six triangles and a regular tetrahedron built inward on each. That makes 18 per truncated tetrahedron: 6 sit on the edges where two hexagons meet and serve both, and the other 12 overlap. The leftover is what none of them reach: one large piece and four small tetrahedra touching it at corners, 2897√2/4620 ≈ 0.887 in volume when the edge is 1.',
   make:()=>{
     const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
     const tr=[];
     for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
-    const cells=[];
-    [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid,at],shade)=>{
-      const d=dented(solid);
-      cells.push({...cell(d.v,at,0,shade),faces:d.faces,keep:true});
-      d.tets.forEach((t,i)=>cells.push({...cell(t,at,2,i),keep:true}));
+    const left=DENT_V.map(p=>mul(p,1/4620)), cells=[];
+    [[1,[0,0,0]],[-1,[2,2,6]]].forEach(([sign,at],shade)=>{
+      // Turning inside out to make the mirrored one reverses the order round each face.
+      const faces=sign>0?DENT_F:DENT_F.map(f=>[...f].reverse());
+      cells.push({...cell(left.map(p=>mul(p,sign)),at,0,shade),faces,keep:true});
+      dented(tr.map(p=>mul(p,sign))).forEach((t,i)=>cells.push({...cell(t,at,2,i%4),keep:true}));
     });
     cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
