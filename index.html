@@ -32,6 +32,7 @@ label[hidden]{display:none!important}
 [hidden]{display:none!important}
 label.s span{display:flex;justify-content:space-between}
 label.s span span{display:inline}
+.measure{margin:6px 0;font-size:13px}
 label.s output{color:var(--mut);font-variant-numeric:tabular-nums}
 input[type=range]{width:100%;accent-color:var(--acc)}
 .type{display:flex;align-items:center;gap:8px;margin:6px 0}
@@ -74,6 +75,7 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
     <label class="s"><input id="flat" type="checkbox"> Outline the flat sheet on the same corners</label>
     <div id="sheetinfo"></div>
   </div>
+  <label class="s" id="onlybox" hidden><input id="only" type="checkbox"> Just one leftover shape</label>
   <div id="stretchbox">
     <label class="s"><span><span><b class="ax" style="background:#e62929"></b>X proportion</span> <output></output></span><input id="stretch-x" type="range" min="-1" max="1" step="0.01" value="0"></label>
     <label class="s"><span><span><b class="ax" style="background:#21a833"></b>Y proportion</span> <output></output></span><input id="stretch-y" type="range" min="-1" max="1" step="0.01" value="0"></label>
@@ -87,7 +89,7 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
   <label class="s"><span>Build up <output></output></span><input id="count" type="range" min="1" max="100" step="1" value="100"></label>
   <label class="s"><span>Slice open <output></output></span><input id="slice" type="range" min="0" max="1" step="0.01" value="0"></label>
   <div id="types"></div>
-  <p class="hint">Tap a face to light it up in pink on the model. Lengths are compared with the shortest edge at 100%.</p>
+  <p class="hint">Tap a face to light it up in pink on the model. <span id="unitnote"></span></p>
   <div class="row">
     <button id="play">Play build</button>
     <button id="spin" aria-pressed="false">Spin</button>
@@ -96,8 +98,8 @@ summary{cursor:pointer;margin:8px 0 4px;color:var(--mut)}
   </div>
   <p class="hint">Drag the top view to turn; the four below stay fixed. Scroll or pinch to zoom. Click a cell to take it out. "Slice open" cuts from the side facing you when you start to drag it, or from the top where a pattern has flat levels.</p>
 </aside>
-<script src="geom.js?v=8744ec82"></script>
-<script src="surf.js?v=8744ec82"></script>
-<script src="viewer.js?v=8744ec82"></script>
+<script src="geom.js?v=dc9f4ef7"></script>
+<script src="surf.js?v=dc9f4ef7"></script>
+<script src="viewer.js?v=dc9f4ef7"></script>
 </body>
 </html>

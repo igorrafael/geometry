@@ -10,13 +10,17 @@ for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3}
   const U=G.stretcher(B,s,true), cells=G.patch(B,5.5).map(c=>({p:M(c.p),q:T.cells[B.cells.indexOf(c.q)]}));
   // M stretches, U undoes it. Points and faces are picked in unstretched space.
   // 1. Random points near the middle must be inside exactly one cell.
-  let gaps=0,overlaps=0;const N=20000;
+  let gaps=0,overlaps=0,inner4=0;const N=20000;
   for(let n=0;n<N;n++){
     const x=M([rnd()*4-2,rnd()*4-2,rnd()*4-2]);let hits=0;
     for(const c of cells){
       const d=[x[0]-c.p[0],x[1]-c.p[1],x[2]-c.p[2]];
-      if(c.q.planes.every(p=>dot(p,d)<p[3]+1e-9))hits++;
+      if(G.contains(c.q,d)){
+        // In the carved octahedra the four inner tetrahedra overlap on purpose, but never the leftover.
+        if(B.id==='carved'&&c.q.type===2)inner4++;else hits++;
+      }
     }
+    if(B.id==='carved'){if(inner4){hits++;if(hits>1)hits=2;}inner4=0;}
     if(hits===0)gaps++;if(hits>1)overlaps++;
   }
   // 2. Every face near the middle must be shared, corner for corner, by exactly two cells.
@@ -24,14 +28,20 @@ for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3}
   for(const c of cells)for(const f of c.q.faces){
     const pts=f.map(i=>c.q.v[i].map((v,k)=>v+c.p[k]));
     const key=pts.map(p=>p.map(v=>(Math.round(v*1e4)||0)).join()).sort().join('|');
-    const e=faces.get(key)||{n:0,r:Math.max(...pts.map(p=>Math.hypot(...U(p))))};e.n++;faces.set(key,e);
+    const e=faces.get(key)||{n:0,r:Math.max(...pts.map(p=>Math.hypot(...U(p))))};e.n++;if(c.q.type===1)e.tet=true;faces.set(key,e);
   }
   let inner=0,bad=0;
-  for(const e of faces.values())if(e.r<3){inner++;if(e.n!==2)bad++;}
+  for(const e of faces.values())if(e.r<3&&(B.id!=='carved'||e.tet)){inner++;if(e.n!==2)bad++;}
   // 3. Volumes in one repeating unit add up to the unit's volume.
   const [a,b,c]=T.basis;
   const unit=Math.abs(a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]));
-  const sum=T.cells.reduce((s,k)=>s+k.vol,0);
+  let sum=T.cells.reduce((s,k)=>s+k.vol,0);
+  if(B.id==='carved'){
+    // Leftover 3/11 of the octahedron, each inner tetrahedron a quarter of it.
+    const vols=t=>T.cells.filter(k=>k.type===t).map(k=>k.vol), tets=vols(1).reduce((a,b)=>a+b), oct=unit-tets;
+    const right=Math.abs(vols(0)[0]-oct*3/11)<1e-6&&vols(2).every(v=>Math.abs(v-oct/4)<1e-6);
+    sum=right?unit:0;
+  }
   const ok=!gaps&&!overlaps&&!bad&&inner>0&&Math.abs(sum-unit)<1e-4;
   if(!ok)failed++;
   const shapes=T.types.map((n,i)=>{const k=T.cells.find(k=>k.type===i);

@@ -28,6 +28,69 @@ function hull(verts){
   return {faces,planes,vol};
 }
 
+// A solid that may not be convex, from its faces (consistently wound, seen from outside).
+function solid(v,loops){
+  const planes=[],faces=[];let vol=0;
+  for(let f of loops){
+    let n=[0,0,0];f.forEach((a,i)=>{n=add(n,cross(v[a],v[f[(i+1)%f.length]]));});
+    n=norm(n);
+    // Start a dented face at its dent, so that triangles fanned from the first corner stay inside it.
+    const dent=f.findIndex((b,i)=>dot(cross(sub(v[b],v[f[(i+f.length-1)%f.length]]),sub(v[f[(i+1)%f.length]],v[b])),n)<-1e-9);
+    if(dent>0)f=[...f.slice(dent),...f.slice(0,dent)];
+    faces.push(f);planes.push([...n,dot(n,v[f[0]])]);
+    for(let i=1;i+1<f.length;i++)vol+=dot(v[f[0]],cross(v[f[i]],v[f[i+1]]))/6;
+  }
+  return {faces,planes,vol,concave:true};
+}
+// Is point p (relative to the cell) inside the solid? Counts the faces a ray from p passes through.
+function contains(k,p){
+  if(!k.concave)return k.planes.every(q=>dot(q,p)<q[3]+1e-9);
+  return hits(k,p,[.5377,.6123,.5791]).length%2===1;
+}
+// Distances along dir from o to every face of the solid it passes through.
+function hits(k,o,dir){
+  const out=[];
+  for(const f of k.faces)for(let i=1;i+1<f.length;i++){
+    const a=k.v[f[0]],e=sub(k.v[f[i]],a),g=sub(k.v[f[i+1]],a),h=cross(dir,g),det=dot(e,h);
+    if(Math.abs(det)<1e-10)continue;
+    const s=sub(o,a),u=dot(s,h)/det,q=cross(s,e),w=dot(dir,q)/det;
+    if(u<0||w<0||u+w>1)continue;
+    const t=dot(g,q)/det;if(t>0)out.push(t);
+  }
+  return out;
+}
+
+// What an octahedron has left after regular tetrahedra, built inward on four alternate faces, are taken
+// out of it. The four tetrahedra overlap. The rest is four equal parts touching at the octahedron's corners.
+function leftover(){
+  const E=1/8,Q=1/4,A=3/11,B=1/11,T=1/3;
+  // The part lying on the face x+y+z=-1.
+  const part=[[Q,E,E],[A,A,B],[T,T,T],[A,B,A],[1,0,0],[0,1,0],[0,0,1],[E,E,Q],[E,Q,E],[B,A,A]].map(p=>p.map(x=>x?-x:0));
+  const loops=[[4,6,5],[0,4,5,8,1],[0,3,7,6,4],[5,6,7,9,8],[0,1,2,3],[1,8,9,2],[2,9,7,3]];
+  const v=[],faces=[];
+  const id=p=>{let i=v.findIndex(q=>Math.hypot(...sub(p,q))<1e-9);if(i<0)i=v.push(p)-1;return i;};
+  for(const s of [[1,1,1],[-1,-1,1],[-1,1,-1],[1,-1,-1]]){
+    const at=part.map(p=>id(p.map((x,i)=>x*s[i])));
+    for(const f of loops)faces.push(f.map(i=>at[i]));
+  }
+  return {v,faces};
+}
+
+// The same idea for a truncated tetrahedron: a regular tetrahedron built inward on each of its four
+// triangles. These four do not overlap, and what is left is one dented piece.
+function dented(tr){
+  const h=hull(tr), v=[...tr], faces=[], tets=[];
+  for(const [fi,f] of h.faces.entries()){
+    if(f.length!==3){faces.push(f);continue;}
+    const P=f.map(i=>tr[i]), edge=Math.hypot(...sub(P[0],P[1]));
+    const tip=sub(mul(P.reduce(add,[0,0,0]),1/3),mul(h.planes[fi].slice(0,3),edge*Math.sqrt(2/3)));
+    const t=v.push(tip)-1;
+    f.forEach((a,i)=>faces.push([a,f[(i+1)%3],t]));
+    tets.push([...P,tip]);
+  }
+  return {v,faces,tets};
+}
+
 // `cut` is the plane of the flat cross-section shown in the selector.
 // A tiling = lattice basis + list of cells {v: vertices, at: position in the unit, type, shade}.
 const cell=(v,at,type,shade=0)=>({v,at,type,shade});
@@ -88,6 +151,17 @@ const TILINGS=[
     c.push(cell(tetPts(-.5),[.5,.5,.5],1,0),cell(tetPts(.5),[1.5,.5,.5],1,1));
     return {basis,cells:c};
   }},
+ {id:'carved',cut:{n:[0,0,1],off:0.12},name:'Octahedra carved by tetrahedra',types:['Leftover shape','Tetrahedron between octahedra','Tetrahedron inside an octahedron'],
+  note:'Tetrahedra + octahedra, with each octahedron swapped for four regular tetrahedra built inward on alternate faces, plus the leftover shape. The four overlap: each tip reaches the middle of the opposite face, so together they fill 8/11 of the octahedron. The leftover is the other 3/11: four equal parts that touch only at the octahedron\'s corners, with volume √2/11 ≈ 0.1286 when the edge is 1.',
+  make:()=>{
+    const basis=[[0,1,1],[1,0,1],[1,1,0]];
+    const c=[{...cell(leftover().v,[1,0,0],0),faces:leftover().faces,keep:true}];
+    c.push(cell(tetPts(-.5),[.5,.5,.5],1,0),cell(tetPts(.5),[1.5,.5,.5],1,1));
+    for(const [i,s] of [[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].entries())
+      c.push({...cell([[s[0],0,0],[0,s[1],0],[0,0,s[2]],mul(s,-1/3)],[1,0,0],2,i),keep:true});
+    // Sized as the plain honeycomb is: one octahedron and two tetrahedra to a repeating unit.
+    return {basis,cells:c,count:3,edge:Math.SQRT2};
+  }},
  {id:'quarter',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra + tetrahedra',types:['Truncated tetrahedron','Tetrahedron'],
   note:'The quarter cubic honeycomb. Small tetrahedra fill what the truncated ones leave.',
   make:()=>{
@@ -95,6 +169,21 @@ const TILINGS=[
     const tr=[];
     for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells:[cell(tr,[0,0,0],0,0),cell(neg(tr),[2,2,6],0,1),cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1)]};
+  }},
+ {id:'dented',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra dented by tetrahedra',types:['Leftover shape','Tetrahedron between truncated ones','Tetrahedron inside a truncated one'],
+  note:'The truncated tetrahedra + tetrahedra pattern, with a regular tetrahedron built inward on each of the four triangles of every truncated one. They do not overlap and fill 4/23 of it. The leftover is one piece, the other 19/23: 4 hexagons and 12 triangles, volume 19√2/12 ≈ 2.239 when the edge is 1.',
+  make:()=>{
+    const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
+    const tr=[];
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    const cells=[];
+    [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid,at],shade)=>{
+      const d=dented(solid);
+      cells.push({...cell(d.v,at,0,shade),faces:d.faces,keep:true});
+      d.tets.forEach((t,i)=>cells.push({...cell(t,at,2,i),keep:true}));
+    });
+    cells.push(cell(T,[2,2,2],1,0),cell(neg(T),[0,0,4],1,1));
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
  {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
   note:'The rectified cubic honeycomb: one cuboctahedron for each octahedron.',
@@ -205,15 +294,16 @@ function build(id){
   if(t.typeOf)raw.cells=raw.cells.map(c=>({...c,type:t.typeOf(c)}));
   const [a,b,c]=raw.basis;
   const period=Math.abs(dot(a,cross(b,c)));
-  const s=Math.cbrt(raw.cells.length/period);
+  const s=Math.cbrt((raw.count||raw.cells.length)/period);
   const cells=raw.cells.map(k=>{
-    const mid=mul(k.v.reduce(add,[0,0,0]),1/k.v.length);
+    // `keep` leaves a piece centred where its octahedron is, so overlapping pieces stay together.
+    const mid=k.keep?[0,0,0]:mul(k.v.reduce(add,[0,0,0]),1/k.v.length);
     const v=k.v.map(p=>mul(sub(p,mid),s));
     const at=mul(add(k.at,mid),s); // vertices are relative to `at`
-    return {...k,v,at,...(k.home?{home:mul(k.home,s)}:{}),...hull(v)};
+    return {...k,v,at,...(k.home?{home:mul(k.home,s)}:{}),...(k.faces?solid(v,k.faces):hull(v))};
   });
   const shell=raw.shell&&raw.shell.map(v=>mul(v,s));
-  return {...t,scale:s,shell:shell&&{v:shell,...hull(shell)},basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
+  return {...t,scale:s,...(raw.edge?{edge:raw.edge*s}:{}),shell:shell&&{v:shell,...hull(shell)},basis:raw.basis.map(v=>mul(v,s)),cells,period:raw.cells.length};
 }
 
 // All cells whose centre lies within radius R of the middle, nearest first.
@@ -247,7 +337,7 @@ function stretcher(T,s,undo){
 function stretch(T,s){
   const M=stretcher(T,s);
   const sv=T.shell&&T.shell.v.map(M);
-  return {...T,shell:sv&&{v:sv,...hull(sv)},basis:T.basis.map(M),cells:T.cells.map(c=>{const v=c.v.map(M);return {...c,v,at:M(c.at),...(c.home?{home:M(c.home)}:{}),...hull(v)};})};
+  return {...T,shell:sv&&{v:sv,...hull(sv)},basis:T.basis.map(M),cells:T.cells.map(c=>{const v=c.v.map(M);return {...c,v,at:M(c.at),...(c.home?{home:M(c.home)}:{}),...(c.concave?solid(v,c.faces):hull(v))};})};
 }
 
 // Flat cross-section: polygons where the plane n.x = off cuts the tiling, in plane coordinates.
@@ -257,6 +347,10 @@ function section(T,n,off,half,cells){
   for(const c of cells||patch(T,Math.hypot(off,half*1.42)+2)){
     const d=c.q.v.map(v=>dot(n,add(v,c.p))-off);
     if(d.every(x=>x>-1e-6)||d.every(x=>x<1e-6))continue;
+    if(c.q.concave){
+      for(const pts of loops(c,d,u,w,n))out.push({pts,type:c.q.type,shade:c.q.shade});
+      continue;
+    }
     const pts=[];
     const put=p=>{const q=[dot(u,p),dot(w,p)];if(!pts.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<1e-5))pts.push(q);};
     for(const f of c.q.faces)f.forEach((a,i)=>{
@@ -268,6 +362,28 @@ function section(T,n,off,half,cells){
     const m=pts.reduce((s,p)=>[s[0]+p[0]/pts.length,s[1]+p[1]/pts.length],[0,0]);
     pts.sort((a,b)=>Math.atan2(a[1]-m[1],a[0]-m[0])-Math.atan2(b[1]-m[1],b[0]-m[0]));
     out.push({pts,type:c.q.type,shade:c.q.shade});
+  }
+  return out;
+}
+function loops(c,d,u,w,n){
+  const segs=[],flat=p=>[dot(u,p),dot(w,p)];
+  c.q.faces.forEach((f,fi)=>{
+    const dir=cross(n,c.q.planes[fi].slice(0,3)),xs=[];
+    f.forEach((a,i)=>{const b=f[(i+1)%f.length];
+      if((d[a]>0)!==(d[b]>0))xs.push(add(add(c.q.v[a],mul(sub(c.q.v[b],c.q.v[a]),d[a]/(d[a]-d[b]))),c.p));});
+    xs.sort((p,q)=>dot(p,dir)-dot(q,dir));
+    for(let i=0;i+1<xs.length;i+=2)segs.push([flat(xs[i]),flat(xs[i+1])]);
+  });
+  const near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-5, out=[];
+  while(segs.length){
+    const [a,b]=segs.pop(), loop=[a,b];
+    for(;;){
+      const end=loop[loop.length-1], i=segs.findIndex(s=>near(s[0],end)||near(s[1],end));
+      if(i<0)break;
+      const [p,q]=segs.splice(i,1)[0];loop.push(near(p,end)?q:p);
+      if(near(loop[loop.length-1],loop[0])){loop.pop();break;}
+    }
+    if(loop.length>2)out.push(loop);
   }
   return out;
 }
@@ -299,7 +415,7 @@ function describe(k,unit){
   k.faces.forEach((f,fi)=>{
     const P=f.map(i=>k.v[i]), n=P.length;
     const sides=P.map((p,i)=>len(p,P[(i+1)%n])/unit);
-    const angles=P.map((p,i)=>{const a=sub(P[(i+n-1)%n],p),b=sub(P[(i+1)%n],p);return deg(Math.acos(clamp(dot(a,b)/Math.hypot(...a)/Math.hypot(...b))));});
+    const angles=P.map((p,i)=>{const a=sub(P[(i+n-1)%n],p),b=sub(P[(i+1)%n],p);const x=deg(Math.acos(clamp(dot(a,b)/Math.hypot(...a)/Math.hypot(...b))));return dot(cross(b,a),k.planes[fi])<-1e-9?360-x:x;});
     // The smallest way of reading (angle, next side) round the face, in either direction.
     const read=(i,d)=>[...Array(n).keys()].map(j=>{const c=((i+d*j)%n+n)%n;return angles[c].toFixed(0)+':'+sides[d>0?c:(c+n-1)%n].toFixed(2);}).join();
     const key=[...Array(n).keys()].flatMap(i=>[read(i,1),read(i,-1)]).sort()[0];
@@ -315,7 +431,10 @@ function describe(k,unit){
     f.forEach((a,i)=>{const b=f[(i+1)%n], id=Math.min(a,b)+'-'+Math.max(a,b);(edges.get(id)||edges.set(id,[]).get(id)).push(fi);});
   });
   for(const [a,b] of edges.values()){
-    const d=(180-deg(Math.acos(clamp(dot(k.planes[a],k.planes[b]))))).toFixed(1);
+    let x=180-deg(Math.acos(clamp(dot(k.planes[a],k.planes[b]))));
+    // An edge is reflex when the next face rises to the outer side of this one.
+    if(k.faces[b].some(i=>dot(k.planes[a],k.v[i])>k.planes[a][3]+1e-7))x=360-x;
+    const d=x.toFixed(1);
     dihedral.set(d,(dihedral.get(d)||0)+1);
   }
   return {V:k.v.length,E:edges.size,F:k.faces.length,keys,
@@ -336,6 +455,6 @@ function carry(bary,labels,v){
   const q=[0,1,2,3].map(k=>v[labels.indexOf(k)]);
   return bary.map(l=>[0,1,2].map(i=>l[0]*q[0][i]+l[1]*q[1][i]+l[2]*q[2][i]+l[3]*q[3][i]));
 }
-root.Geom={label,carry,TILINGS,build,patch,hull,section,stretch,stretcher,describe,shortestEdge};
+root.Geom={contains,hits,solid,label,carry,TILINGS,build,patch,hull,section,stretch,stretcher,describe,shortestEdge};
 if(typeof module!=='undefined')module.exports=root.Geom;
 })(typeof window!=='undefined'?window:globalThis);

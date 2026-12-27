@@ -280,6 +280,11 @@ function pick(px,py){
   let best=null,bt=-Infinity;const ex=1+val('explode');
   for(const c of shown){
     const g=c.g||ZERO,q=[0,1,2].map(i=>o[i]-c.p[i]*ex+g[i]*(ex-1)*.5);
+    if(c.q.concave){
+      const far=Math.max(-Infinity,...Geom.hits(c.q,q.map((x,i)=>x-dir[i]*1e3),dir).map(t=>t-1e3));
+      if(far>bt){bt=far;best=c;}
+      continue;
+    }
     let lo=-Infinity,hi=Infinity;
     for(const p of c.q.planes){
       const den=dot(p,dir),num=p[3]-dot(p,q);
@@ -318,6 +323,8 @@ function stats(){
       box.querySelector('.type div').textContent=name+(same?' (true disphenoid)':'');
     }
     box.querySelector('.counts').innerHTML=[['Faces',d.F],['Vertices',d.V],['Edges',d.E]].map(([l,n])=>`<div><b>${n}</b>${l}</div>`).join('');
+    const k0=T.cells.find(c=>c.type===type), area=d.faces.reduce((s,f)=>s+f.area*f.count,0);
+    box.querySelector('.measure').textContent=`Volume ${+(k0.vol/unit**3).toFixed(4)} · surface area ${+area.toFixed(4)}`;
     const faces=box.querySelector('.faces');
     faces.replaceChildren(...d.faces.map(f=>{
       const el=document.createElement('button');el.type='button';el.className='face';
@@ -352,10 +359,12 @@ function choose(id){
     el.innerHTML=`<i style="background:${PALETTE[i][0]}"></i><div>${name}</div><select aria-label="${name} display">${Object.entries(SHADERS).map(([group,list])=>`<optgroup label="${group}">${list.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Outline only"><option value="edges">Edges</option><option value="hide">Hidden</option></optgroup></select>`;
     el.querySelector('select').onchange=e=>{modes[i]=e.target.value;rebuild();};
     wrap.appendChild(el);
-    wrap.insertAdjacentHTML('beforeend','<div class="counts"></div><details open><summary>Faces and angles</summary><div class="faces"></div><p class="dihedral hint"></p></details>');
+    wrap.insertAdjacentHTML('beforeend','<div class="counts"></div><p class="measure"></p><details open><summary>Faces and angles</summary><div class="faces"></div><p class="dihedral hint"></p></details>');
     return wrap;
   }));
-  unit=Geom.shortestEdge(base);lit=null;
+  unit=base.edge||Geom.shortestEdge(base);lit=null;
+  $('onlybox').hidden=!base.edge;$('only').checked=false;
+  $('unitnote').textContent=base.edge?'Lengths, areas and volumes use the tetrahedron\'s edge at 100% as 1.':'Lengths, areas and volumes are compared with the shortest edge at 100% as 1.';
   $('outlinebox').hidden=!T.shell;
   // The sheets are only minimal at normal proportions.
   $('surfacebox').hidden=!T.surface;$('stretchbox').hidden=$('stretchnote').hidden=!!T.surface;
@@ -399,6 +408,12 @@ for(const t of Geom.TILINGS){
   $('tiling').appendChild(el);
 }
 for(const k of AXIS_IDS)$('stretch-'+k).oninput=reshape;
+// Show one leftover shape by itself, or bring everything back.
+$('only').onchange=()=>{
+  const only=$('only').checked;
+  [...$('types').querySelectorAll('select')].forEach((s,i)=>{if(i){s.value=only?'hide':'solid';modes[i]=s.value;}});
+  $('size').value=only?0.6:2.2;fill();
+};
 $('outline').onchange=rebuild;
 $('flat').onchange=rebuild;
 $('sheet').onchange=()=>{sheetInfo();rebuild();};
