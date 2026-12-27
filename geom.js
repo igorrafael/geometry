@@ -306,6 +306,23 @@ const TILINGS=[
     cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
     return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
   }},
+ {id:'spokes',cut:{n:[0,0,1],off:0.55},name:'Truncated tetrahedra as pyramids from every face',types:['Hexagonal pyramid','Tetrahedron between truncated ones','Triangular pyramid'],
+  note:'Every face of a truncated tetrahedron is the base of a pyramid reaching to its middle: four hexagonal and four triangular ones. They fill it with no gaps, no overlaps and no leftover, and every side of every pyramid is the same isosceles triangle. When the edge is 1, a hexagonal pyramid has volume 3√2/8 ≈ 0.530 and a triangular one 5√2/48 ≈ 0.147.',
+  make:()=>{
+    const T=tetPts(1), neg=v=>v.map(p=>mul(p,-1));
+    const tr=[];
+    for(let i=0;i<3;i++)for(const x of signs)for(const y of signs)for(const z of signs)if(x*y*z===1){const v=[x,y,z];v[i]*=3;tr.push(v);}
+    const cells=[];
+    [[tr,[0,0,0]],[neg(tr),[2,2,6]]].forEach(([solid_,at])=>{
+      const n=[0,0];
+      for(const f of hull(solid_).faces){
+        const big=f.length===6?0:1;
+        cells.push({...cell([...f.map(i=>solid_[i]),[0,0,0]],at,big?2:0,n[big]++),home:at});
+      }
+    });
+    cells.push({...cell(T,[2,2,2],1,0),home:[2,2,2]},{...cell(neg(T),[0,0,4],1,1),home:[0,0,4]});
+    return {basis:[[0,4,4],[4,0,4],[4,4,0]],cells,count:4,edge:2*Math.SQRT2};
+  }},
  {id:'cubocta',cut:{n:[0,0,1],off:0.4},name:'Cuboctahedra + octahedra',types:['Cuboctahedron','Octahedron'],
   note:'The rectified cubic honeycomb: one cuboctahedron for each octahedron.',
   make:()=>{

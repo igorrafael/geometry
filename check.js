@@ -4,7 +4,9 @@ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 let seed=1;const rnd=()=>(seed=(seed*48271)%2147483647)/2147483647;
 let failed=0;
 const SETTINGS=[{},{x:3},{y:1/3},{z:1.7},{x:.6,y:2,z:.4},{x:1.5,y:1.5,z:.5}];
-for(const t of G.TILINGS)for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3},{d:2.5},{x:2,d:.5}]:SETTINGS){
+// `node check.js id...` checks only those tilings.
+const only=process.argv.slice(2);
+for(const t of G.TILINGS.filter(t=>!only.length||only.includes(t.id)))for(const s of t.id==='disphenoid'?[...SETTINGS,{d:1/3},{d:2.5},{x:2,d:.5}]:SETTINGS){
   const label=Object.entries(s).map(([k,v])=>k+'='+v.toFixed(2)).join(' ')||'as built';
   const B=G.build(t.id), M=G.stretcher(B,s), T=G.stretch(B,s);
   const U=G.stretcher(B,s,true), cells=G.patch(B,5.5).map(c=>({p:M(c.p),q:T.cells[B.cells.indexOf(c.q)]}));

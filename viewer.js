@@ -363,7 +363,7 @@ function choose(id){
     return wrap;
   }));
   unit=base.edge||Geom.shortestEdge(base);lit=null;
-  $('onlybox').hidden=!base.edge;$('only').checked=false;
+  $('onlybox').hidden=!base.edge||base.types[0]!=='Leftover shape';$('only').checked=false;
   $('unitnote').textContent=base.edge?'Lengths, areas and volumes use the tetrahedron\'s edge at 100% as 1.':'Lengths, areas and volumes are compared with the shortest edge at 100% as 1.';
   $('outlinebox').hidden=!T.shell;
   // The sheets are only minimal at normal proportions.
@@ -406,7 +406,7 @@ const GROUPS=[
   ['Two shapes together',['tetoct','quarter','cubocta','weaire']],
   ['One shape alone',['truncoct','rhombic','trapezo','elongated','gyro','disphenoid']],
   ['Cut into pieces',['split','halves','eighths','smyth']],
-  ['Filled with other shapes',['carved','dented','cornered','pyramids']],
+  ['Filled with other shapes',['carved','dented','cornered','pyramids','spokes']],
 ];
 const grouped=new Set(GROUPS.flatMap(g=>g[1]));
 GROUPS[GROUPS.length-1][1].push(...Geom.TILINGS.map(t=>t.id).filter(id=>!grouped.has(id)));
