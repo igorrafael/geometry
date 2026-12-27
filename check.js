@@ -33,7 +33,7 @@ for(const t of G.TILINGS.filter(t=>!only.length||only.includes(t.id)))for(const 
     const e=faces.get(key)||{n:0,r:Math.max(...pts.map(p=>Math.hypot(...U(p))))};e.n++;if(c.q.type===1)e.tet=true;faces.set(key,e);
   }
   let inner=0,bad=0;
-  for(const e of faces.values())if(e.r<3&&(!B.edge||(B.id!=='offset'&&e.tet))){inner++;if(e.n!==2)bad++;}
+  for(const e of faces.values())if(e.r<3&&(!B.edge||e.tet)){inner++;if(e.n!==2)bad++;}
   // 3. Volumes in one repeating unit add up to the unit's volume.
   const [a,b,c]=T.basis;
   const unit=Math.abs(a[0]*(b[1]*c[2]-b[2]*c[1])-a[1]*(b[0]*c[2]-b[2]*c[0])+a[2]*(b[0]*c[1]-b[1]*c[0]));
@@ -48,8 +48,7 @@ for(const t of G.TILINGS.filter(t=>!only.length||only.includes(t.id)))for(const 
     const flat=B.id==='dented'?vols(3).every(v=>Math.abs(v-solid*2/7/23)<1e-6):true;
     sum=flat&&left.every(v=>Math.abs(v-solid*share)<1e-5)&&vols(2).every(v=>Math.abs(v-solid*tet)<1e-6)?unit:0;
   }
-  // The offset tetrahedra's bipyramids do not all meet face to face, so only points and volume count there.
-  const ok=!gaps&&!overlaps&&!bad&&(inner>0||B.id==='offset')&&Math.abs(sum-unit)<1e-4;
+  const ok=!gaps&&!overlaps&&!bad&&inner>0&&Math.abs(sum-unit)<1e-4;
   if(!ok)failed++;
   const shapes=T.types.map((n,i)=>{const k=T.cells.find(k=>k.type===i);
     const c={};k.faces.forEach(f=>c[f.length]=(c[f.length]||0)+1);
